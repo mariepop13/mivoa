@@ -1,3 +1,4 @@
+import { useStorage } from '@/repositories/storage-provider';
 import { useState, useCallback, useContext } from 'react';
 import { OpenRouterApiKeyContext } from '@/context/OpenRouterApiKeyContext';
 import { LanguageContext } from '@/context/LanguageContext';
@@ -32,6 +33,11 @@ export function useMessageEditing({
   onDraftSave,
   recentEntries,
 }: UseMessageEditingParams): UseMessageEditingResult {
+  const { backend, user } = useStorage();
+  const readSources = useCallback(async (ids: string[]) => {
+    if (!backend || !user) throw new Error('Sources unavailable');
+    return backend.getEntries(ids, { requireFresh: true });
+  }, [backend, user]);
   const { apiKey } = useContext(OpenRouterApiKeyContext);
   const { language } = useContext(LanguageContext);
   const { selectedModel } = useModel();
@@ -66,6 +72,7 @@ export function useMessageEditing({
           language: lang,
           model: selectedModel,
           recentEntries,
+          ...(updatedMessages.some((message) => message.threadSources?.length) ? { readSources } : {}),
         });
 
         const assistantMessage: ChatMessage = {
@@ -93,7 +100,7 @@ export function useMessageEditing({
         setIsRegenerating(false);
       }
     },
-    [apiKey, lang, selectedModel, recentEntries, onMessagesUpdate, onDraftSave, toast, t]
+    [readSources, apiKey, lang, selectedModel, recentEntries, onMessagesUpdate, onDraftSave, toast, t]
   );
 
   const editMessage = useCallback(

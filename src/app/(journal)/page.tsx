@@ -8,6 +8,7 @@ import { JournalLoadingState } from '@/components/journal-loading-state';
 import { TemplatePromptDialog } from '@/components/template-prompt-dialog';
 import { FirebaseContext } from '@/firebase';
 import { useTranslation } from '@/hooks/use-translation';
+import { useThreadSourceLink } from '@/hooks/use-thread-source-link';
 import { useJournalEntries } from '@/hooks/use-journal-entries';
 import { useJournalAuth } from '@/hooks/use-journal-auth';
 import { useJournalHandlers } from '@/hooks/use-journal-handlers';
@@ -148,6 +149,8 @@ function JournalApp(): React.JSX.Element {
     selectedEntryData,
   } = journalEntries;
 
+  useThreadSourceLink(setSelectedDate, setSelectedEntryId);
+
   const { createConversationFromPrompt } = useTemplateConversation({
     selectedDate,
     onSuccess: (draftId) => {
@@ -226,8 +229,8 @@ function JournalApp(): React.JSX.Element {
   });
 
   return (
-    <main className="min-h-screen bg-background">
-      <div className="flex h-screen relative">
+    <main className="min-h-dvh bg-background">
+      <div className="flex h-dvh relative">
         <JournalSidebar {...sidebarProps} />
         <JournalMainContent {...mainContentProps} />
       </div>

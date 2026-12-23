@@ -1,10 +1,11 @@
+import { useStorage } from '@/repositories/storage-provider';
 import { useState, useEffect, useCallback, useContext, useRef, useMemo } from 'react';
 import { OpenRouterApiKeyContext } from '@/context/OpenRouterApiKeyContext';
 import { LanguageContext } from '@/context/LanguageContext';
 import { useModel } from '@/context/ModelContext';
 import { sendChatMessage, generateInitialMessage } from '@/ai/services/chat-service';
 import { useMessageEditing } from '@/hooks/use-message-editing';
-import type { ChatMessage } from '@/ai/types/chat';
+import type { ChatMessage, ThreadSource } from '@/ai/types/chat';
 import type { RecentEntry } from '@/ai/types/journal';
 
 interface UseChatConversationParams {
@@ -18,7 +19,7 @@ interface UseChatConversationResult {
   messages: ChatMessage[];
   isTyping: boolean;
   error: string | null;
-  sendMessage: (content: string) => Promise<void>;
+  sendMessage: (content: string, threadSources?: ThreadSource[]) => Promise<void>;
   resetConversation: () => Promise<void>;
   loadConversation: (messages: ChatMessage[], draftId?: string | null) => void;
   editMessage: (messageIndex: number, newContent: string) => Promise<void>;
@@ -35,6 +36,11 @@ const DRAFT_SAVE_DEBOUNCE_MS = 500;
 // eslint-disable-next-line max-lines-per-function
 export function useChatConversation(params?: UseChatConversationParams): UseChatConversationResult {
   const { dateKey, onDraftSave, onDraftDelete, recentEntries } = params || {};
+  const { backend, user } = useStorage();
+  const readSources = useCallback(async (ids: string[]) => {
+    if (!backend || !user) throw new Error('Sources unavailable');
+    return backend.getEntries(ids, { requireFresh: true });
+  }, [backend, user]);
   const { apiKey } = useContext(OpenRouterApiKeyContext);
   const { language } = useContext(LanguageContext);
   const { selectedModel } = useModel();
@@ -81,16 +87,18 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
       const savedDraftId = await onDraftSave(updatedMessages, draftId);
       if (savedDraftId) {
         setDraftId(savedDraftId);
+      } else if (updatedMessages.some((message) => message.threadSources?.length)) {
+        setError(lang === 'fr' ? 'Échec de la sauvegarde du fil.' : 'Thread could not be saved.');
       }
     } catch (err) {
+      setError(lang === 'fr' ? 'Échec de la sauvegarde du fil.' : 'Thread could not be saved.');
       console.error('Failed to save draft:', err);
     }
-  }, [onDraftSave, dateKey, draftId]);
+  }, [onDraftSave, dateKey, draftId, lang]);
 
   const handleMessagesUpdate = useCallback((updatedMessages: ChatMessage[]) => {
     setMessages(updatedMessages);
-    scheduleDraftSave(updatedMessages);
-  }, [scheduleDraftSave]);
+  }, []);
 
   const {
     editMessage: editMessageInternal,
@@ -136,7 +144,7 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
     setIsTyping(false);
   }, []);
 
-  const sendMessage = useCallback(async (content: string) => {
+  const sendMessage = useCallback(async (content: string, threadSources?: ThreadSource[]) => {
     if (!apiKey) {
       setError('API key not configured');
       return;
@@ -147,6 +155,7 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
     }
 
     const userMessage: ChatMessage = {
+      ...(threadSources ? { threadSources } : {}),
       role: 'user',
       content: content.trim(),
       timestamp: new Date(),
@@ -165,6 +174,8 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
         language: lang,
         model: selectedModel,
         recentEntries,
+        ...(threadSources || messages.some((message) => message.threadSources?.length) ? { readSources } : {}),
+        ...(threadSources ? { threadSources } : {}),
       });
 
       const assistantMessage: ChatMessage = {
@@ -175,15 +186,19 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
 
       const finalMessages = [...updatedMessages, assistantMessage];
       setMessages(finalMessages);
-      scheduleDraftSave(finalMessages);
+      if (finalMessages.some((message) => message.threadSources?.length)) {
+        await handleDraftSave(finalMessages);
+      } else {
+        scheduleDraftSave(finalMessages);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to send message';
       setError(message);
-      console.error('Failed to send chat message:', err);
+
     } finally {
       setIsTyping(false);
     }
-  }, [apiKey, messages, lang, selectedModel, recentEntries, scheduleDraftSave, conversationHistory]);
+  }, [handleDraftSave, readSources, apiKey, messages, lang, selectedModel, recentEntries, scheduleDraftSave, conversationHistory]);
 
   const resetConversation = useCallback(async (): Promise<void> => {
     if (saveTimeoutRef.current) {

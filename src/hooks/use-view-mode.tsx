@@ -3,6 +3,7 @@ import type { JournalEntryData } from './use-journal-entries';
 import { getEntryKind } from '@/utils/entry-kind';
 
 interface UseViewModeParams {
+  threadRequest?: { id: string } | null;
   selectedEntryId: string | null;
   selectedEntry: (JournalEntryData & { id: string }) | undefined;
 }
@@ -23,7 +24,7 @@ function calculateViewMode(selectedEntryId: string | null): 'chat' | 'summary' {
   return 'summary';
 }
 
-export function useViewMode({ selectedEntryId, selectedEntry }: UseViewModeParams): UseViewModeResult {
+export function useViewMode({ selectedEntryId, selectedEntry, threadRequest }: UseViewModeParams): UseViewModeResult {
   const entryKind = selectedEntry ? getEntryKind(selectedEntry) : null;
   const isDraftSelected = entryKind === 'draft';
   const isConversationEntrySelected = entryKind === 'conversation';
@@ -48,6 +49,10 @@ export function useViewMode({ selectedEntryId, selectedEntry }: UseViewModeParam
       previousEntryIdRef.current = null;
     }
   }, [selectedEntryId]);
+
+  useEffect(() => {
+    if (threadRequest) startTransition(() => setViewMode('chat'));
+  }, [threadRequest]);
 
   const shouldShowChat = !selectedEntryId || isDraftSelected || (isConversationEntrySelected && viewMode === 'chat');
 

@@ -78,6 +78,7 @@
   "analyzingEntry": "Analyse de l'entrée...",
   "entryAnalyzed": "Entrée analysée",
   "chatInitializing": "Démarrage de la conversation...",
+  "send": "Envoyer",
   "typeMessage": "Tapez votre message...",
   "summarizeConversation": "Résumer la conversation",
   "generatingSummary": "Génération du résumé...",

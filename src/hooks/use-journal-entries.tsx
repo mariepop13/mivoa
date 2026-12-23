@@ -41,6 +41,7 @@ export interface JournalEntryData {
   conversationHistory?: Array<{
     role: 'user' | 'assistant';
     content: string;
+    threadSources?: import('@/ai/types/chat').ThreadSource[];
     timestamp: string;
   }>;
   summaryGeneratedAt?: string;
@@ -75,7 +76,7 @@ interface UseJournalEntriesResult {
   saveEntry: (newContent: string) => Promise<void>;
   handleDelete: () => Promise<void>;
   handleSummarizeConversation: (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>,
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
     draftId?: string | null
   ) => Promise<void>;
   isGeneratingSummary: boolean;
@@ -230,11 +231,12 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
     try {
       const conversationHistory = messages.map((msg) => ({
         role: msg.role,
+        ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
         content: msg.content,
         timestamp: toDate(msg.timestamp),
       }));
 
-      if (entryId && !currentDraftId) {
+      if (entryId && (!currentDraftId || entryId === currentDraftId)) {
         await updateConversationEntry({
           entryId,
           conversationHistory,
