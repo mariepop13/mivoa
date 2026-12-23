@@ -136,6 +136,7 @@ function buildMainContentProps({
 
 function JournalApp(): React.JSX.Element {
   const authState = useJournalAuth();
+  const [threadRequest, setThreadRequest] = useState<{ id: string } | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<EntryTemplate | null>(null);
@@ -231,8 +232,8 @@ function JournalApp(): React.JSX.Element {
   return (
     <main className="min-h-dvh bg-background">
       <div className="flex h-dvh relative">
-        <JournalSidebar {...sidebarProps} />
-        <JournalMainContent {...mainContentProps} />
+        <JournalSidebar {...sidebarProps} onOpenThread={id => setThreadRequest({ id })} />
+        <JournalMainContent {...mainContentProps} threadRequest={threadRequest} />
       </div>
       <TemplatePromptDialog
         open={isPromptDialogOpen}

@@ -81,6 +81,18 @@ function subscribeToLocalEvent(eventName: string, callback: () => void): Unsubsc
 }
 
 export class LocalStorageBackend implements StorageBackend {
+  restoreMissing(entries: Entry[]): number {
+    const storage = getLocalStorage();
+    if (!storage) throw new Error('Storage unavailable');
+    const current = JSON.parse(storage.getItem(STORAGE_KEY_ENTRIES) ?? '{}');
+    if (!current || Array.isArray(current) || typeof current !== 'object') throw new Error('Invalid journal');
+    const additions = entries.filter(entry => !Object.hasOwn(current, entry.id));
+    if (additions.length) {
+      writeEntries({ ...current, ...Object.fromEntries(additions.map(entry => [entry.id, entry])) });
+    }
+    return additions.length;
+  }
+
   subscribeToAuthState(callback: (user: AppUser | null) => void): Unsubscribe {
     callback(LOCAL_USER);
     return () => {};

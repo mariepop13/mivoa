@@ -1,5 +1,7 @@
 'use client';
 
+import { format } from 'date-fns';
+import { parseEntryDate } from '@/utils/entry-linking-utils';
 import { TemplatesDialog } from '@/components/templates-dialog';
 import { DraftBulkActions } from '@/components/draft-bulk-actions';
 import { useState, useMemo } from 'react';
@@ -9,11 +11,14 @@ import { useDraftDeletion } from '@/hooks/use-draft-deletion';
 import type { JournalEntryData } from '@/hooks/use-journal-entries';
 import type { EntryTemplate } from '@/hooks/use-entry-templates';
 import { getEntryKind } from '@/utils/entry-kind';
+import { Footer } from './Footer';
+import { JournalLibrary } from './journal-library';
 import { SidebarHeader } from './journal-sidebar/sidebar-header';
 import { SidebarActions } from './journal-sidebar/sidebar-actions';
 import { EntriesList } from './journal-sidebar/entries-list';
 
 interface JournalSidebarProps {
+  onOpenThread?: (id: string) => void;
   selectedDate: Date;
   entries: (JournalEntryData & { id: string })[] | null;
   selectedEntryId: string | null;
@@ -29,6 +34,7 @@ interface JournalSidebarProps {
 }
 
 export function JournalSidebar({
+  onOpenThread,
   selectedDate,
   entries,
   selectedEntryId,
@@ -99,9 +105,9 @@ export function JournalSidebar({
       
       <div
         className={cn(
-          'fixed lg:static inset-y-0 left-0 z-50 w-80 border-r border-border bg-card',
+          'fixed lg:static inset-y-0 left-0 z-50 w-80 max-w-full overflow-y-auto border-r border-border bg-card',
           'flex flex-col transform transition-transform duration-300 ease-in-out',
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          isSidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0'
         )}
       >
         <SidebarHeader
@@ -119,6 +125,12 @@ export function JournalSidebar({
           setIsTemplatesDialogOpen={setIsTemplatesDialogOpen}
           t={t}
         />
+
+        <JournalLibrary disabled={isSaving || isSelectionMode} onOpen={(entry, thread) => {
+          if (entry.date !== format(selectedDate, 'yyyy-MM-dd')) onDateChange(parseEntryDate(entry.date));
+          onEntrySelect(entry.id);
+          if (thread) onOpenThread?.(entry.id);
+        }} />
 
         {drafts.length > 0 && (
           <DraftBulkActions
@@ -138,7 +150,7 @@ export function JournalSidebar({
           />
         )}
 
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 min-h-36 overflow-y-auto p-4">
           <EntriesList
             entries={entries}
             selectedEntryId={selectedEntryId}
@@ -152,6 +164,9 @@ export function JournalSidebar({
             selectedIds={selectedIds}
             onToggleSelection={toggleSelection}
           />
+          <div className="mt-4 lg:hidden">
+            <Footer compact />
+          </div>
         </div>
       </div>
       {onTemplateSelect && (
