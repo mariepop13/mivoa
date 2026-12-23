@@ -18,8 +18,7 @@ export async function fetchAvailableModels(apiKey: string): Promise<OpenRouterMo
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
+      throw new Error(`OpenRouter HTTP ${response.status}`);
     }
 
     const data: ModelsResponse = await response.json();

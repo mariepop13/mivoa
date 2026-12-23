@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ModelCard } from '@/components/model-card';
 import { useTranslation } from '@/hooks/use-translation';
@@ -25,7 +26,7 @@ export function ModelSelectionDialog({ open, onOpenChange }: ModelSelectionDialo
   const { selectedModel, setSelectedModel } = useModel();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { models, isLoading, error } = useModelLoader(open);
+  const { models, isLoading, error, loadModels } = useModelLoader(open);
   const filteredModels = useModelSearch({ models, searchQuery });
 
   const handleSelectModel = async (modelId: string) => {
@@ -64,8 +65,14 @@ export function ModelSelectionDialog({ open, onOpenChange }: ModelSelectionDialo
           )}
 
           {error && (
-            <div className="flex items-center justify-center py-8">
-              <div className="text-sm text-destructive">{error}</div>
+            <div className="flex min-h-0 flex-col items-center gap-3 overflow-y-auto py-3 text-center">
+              <p role="alert" className="text-sm text-foreground">
+                {t('errorLoadingModels')}
+                {/^OpenRouter HTTP \d{3}$/.test(error) && ` (${error})`}
+              </p>
+              <Button type="button" variant="outline" onClick={() => void loadModels()}>
+                {t('retryModels')}
+              </Button>
             </div>
           )}
 

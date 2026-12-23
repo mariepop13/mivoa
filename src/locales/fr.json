@@ -93,6 +93,7 @@
   "perTokenPrompt": "Prompt",
   "perTokenCompletion": "Complétion",
   "per1KTokens": "par 1K tokens",
+  "retryModels": "Réessayer",
   "loadingModels": "Chargement des modèles...",
   "errorLoadingModels": "Échec du chargement des modèles",
   "defaultModel": "Par défaut",
