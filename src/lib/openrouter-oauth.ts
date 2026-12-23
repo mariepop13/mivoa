@@ -10,6 +10,11 @@ export interface ExchangeResponse {
   user_id: string | null;
 }
 
+export function clearPendingOAuth(): void {
+  sessionStorage.removeItem(STORAGE_KEY_PKCE);
+  sessionStorage.removeItem(STORAGE_KEY_STATE);
+}
+
 export async function initiateOAuthFlow(callbackUrl: string): Promise<void> {
   if (typeof callbackUrl !== 'string' || callbackUrl.trim() === '') {
     throw new TypeError('callbackUrl must be a non-empty string');
@@ -50,7 +55,6 @@ export async function initiateOAuthFlow(callbackUrl: string): Promise<void> {
     console.error('Failed to initiate OAuth flow:', {
       error,
       callbackUrl,
-      state,
       hasPkce: Boolean(pkce),
     });
     throw error;
@@ -95,8 +99,7 @@ async function exchangeCodeWithAPI(code: string, pkce: PKCEPair): Promise<string
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to exchange auth code: ${response.status} ${errorText}`);
+    throw new Error(`Failed to exchange auth code: ${response.status}`);
   }
 
   const data: ExchangeResponse = await response.json();
@@ -118,16 +121,18 @@ export async function exchangeAuthCodeForApiKey(
   try {
     const apiKey = await exchangeCodeWithAPI(code, pkce);
     
-    sessionStorage.removeItem(STORAGE_KEY_PKCE);
-    sessionStorage.removeItem(STORAGE_KEY_STATE);
+    if (sessionStorage.getItem(STORAGE_KEY_STATE) !== storedState ||
+        sessionStorage.getItem(STORAGE_KEY_PKCE) !== storedPKCE) {
+      throw new Error('OpenRouter authorization cancelled');
+    }
+    clearPendingOAuth();
     
     return apiKey;
   } catch (error) {
-    console.error('Failed to exchange auth code:', {
-      error,
-      code: `${code.substring(0, 10)}...`,
-      hasState: Boolean(state),
-    });
+    if (sessionStorage.getItem(STORAGE_KEY_STATE) === storedState &&
+        sessionStorage.getItem(STORAGE_KEY_PKCE) === storedPKCE) {
+      clearPendingOAuth();
+    }
     throw error;
   }
 }

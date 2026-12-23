@@ -39,7 +39,7 @@ describe('useOAuthCallback', () => {
       get: mockGet,
     } as any);
     vi.mocked(useRouter).mockReturnValue({
-      push: mockRouterPush,
+      replace: mockRouterPush,
     } as any);
     vi.mocked(useTranslation).mockReturnValue({
       t: mockT,

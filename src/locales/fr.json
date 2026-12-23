@@ -62,6 +62,7 @@
   "openRouterConnectionFailed": "Échec de la connexion à OpenRouter",
   "oauthInitiationFailed": "Échec du démarrage du flux OAuth",
   "redirecting": "Redirection...",
+  "openRouterAuthRejected": "OpenRouter a refusé le code (403). Reviens en arrière et relance la connexion.",
   "goBack": "Retour",
   "or": "OU",
   "noAuthorizationCode": "Aucun code d'autorisation reçu",

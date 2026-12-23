@@ -62,6 +62,7 @@
   "openRouterConnectionFailed": "Failed to connect to OpenRouter",
   "oauthInitiationFailed": "Failed to start OAuth flow",
   "redirecting": "Redirecting...",
+  "openRouterAuthRejected": "OpenRouter rejected the code (403). Go back and start a new connection.",
   "goBack": "Go Back",
   "or": "OR",
   "noAuthorizationCode": "No authorization code received",
