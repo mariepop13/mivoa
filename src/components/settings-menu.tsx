@@ -53,7 +53,7 @@ export function SettingsMenu(): React.JSX.Element {
           <span className="sr-only">{t('settings')}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-56 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
         <div className="flex items-center gap-2 px-2 py-2 mb-2 border-b border-border">
           <Settings2 className="h-4 w-4 text-primary" />
           <span className="text-sm font-bold tracking-tight">{t('settings')}</span>

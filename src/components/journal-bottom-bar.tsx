@@ -50,7 +50,7 @@ export function JournalBottomBar({
 
   return (
     <nav
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-sm border-t border-border"
+      className="lg:hidden shrink-0 pb-[env(safe-area-inset-bottom)] bg-card/95 backdrop-blur-sm border-t border-border"
       aria-label={t('bottomNavAriaLabel')}
     >
       <div className="flex items-stretch h-16">

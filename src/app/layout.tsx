@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Space_Grotesk, Merriweather } from 'next/font/google';
 import './globals.css';
 import { FirebaseClientProvider } from '@/firebase/client-provider';
@@ -23,6 +23,8 @@ const merriweather = Merriweather({
   variable: '--font-merriweather',
   display: 'swap',
 });
+
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' };
 
 export const metadata: Metadata = {
   title: 'Mivoa',
