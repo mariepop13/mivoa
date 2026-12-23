@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  getDocFromServer: vi.fn().mockResolvedValue({ exists: () => false }),
+  getDoc: vi.fn().mockResolvedValue({ exists: () => false }),
   onSnapshot: vi.fn(() => vi.fn()),
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
@@ -14,6 +16,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('firebase/firestore', () => ({
+  getDocFromServer: mocks.getDocFromServer,
+  getDoc: mocks.getDoc,
   collection: vi.fn(),
   doc: vi.fn((_, path: string) => ({ path })),
   query: vi.fn((ref: unknown) => ref),
@@ -69,5 +73,16 @@ describe('FirebaseStorageBackend', () => {
       date: '2026-01-01',
     });
     expect(mocks.setDoc).toHaveBeenCalled();
+  });
+});
+
+describe('fresh source verification', () => {
+  it('uses server reads for explicit source context and propagates denied permission', async () => {
+    const backend = new FirebaseStorageBackend({} as import('firebase/firestore').Firestore, {} as import('firebase/auth').Auth, { uid: 'synthetic-user' } as import('firebase/auth').User);
+    await backend.getEntries(['synthetic-source'], { requireFresh: true });
+    expect(mocks.getDocFromServer).toHaveBeenCalled();
+    expect(mocks.getDoc).not.toHaveBeenCalled();
+    mocks.getDocFromServer.mockRejectedValueOnce(new Error('Synthetic permission denial'));
+    await expect(backend.getEntries(['synthetic-source'], { requireFresh: true })).rejects.toThrow('permission');
   });
 });

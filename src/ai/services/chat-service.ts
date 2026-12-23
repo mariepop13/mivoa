@@ -1,3 +1,6 @@
+import { validateThreadSources } from '../utils/thread-context';
+import type { Entry } from '@/repositories/types';
+import type { ThreadSource } from '../types/chat';
 import { generateChatCompletion } from './openrouter-client';
 import { formatRecentEntriesContext } from '../utils/prompt-builders';
 import type { ChatMessage } from '../types/chat';
@@ -42,11 +45,16 @@ interface SendChatMessageOptions {
   language: 'en' | 'fr';
   model?: string;
   recentEntries?: RecentEntry[];
+  readSources?: (ids: string[]) => Promise<Entry[]>;
+  threadSources?: ThreadSource[];
 }
 
 export async function sendChatMessage(options: SendChatMessageOptions): Promise<string> {
   const { conversationHistory, userMessage, apiKey, language, model, recentEntries } = options;
-  const messages = buildConversationMessages(conversationHistory, language, recentEntries);
+  const sourceMessage: ChatMessage = { role: 'user', content: userMessage, timestamp: new Date(), ...(options.threadSources ? { threadSources: options.threadSources } : {}) };
+  await validateThreadSources([...conversationHistory, sourceMessage], options.readSources);
+  const hasSources = [...conversationHistory, sourceMessage].some((message) => message.threadSources?.length);
+  const messages = buildConversationMessages(conversationHistory, language, hasSources ? undefined : recentEntries);
   messages.push({ role: 'user', content: userMessage });
 
   const response = await generateChatCompletion(messages, apiKey, {
@@ -72,6 +80,8 @@ interface RegenerateFromMessageOptions {
   language: 'en' | 'fr';
   model?: string;
   recentEntries?: RecentEntry[];
+  readSources?: (ids: string[]) => Promise<Entry[]>;
+  threadSources?: ThreadSource[];
 }
 
 export async function regenerateFromMessage(
@@ -90,7 +100,9 @@ export async function regenerateFromMessage(
     throw new Error('Cannot regenerate from non-user message');
   }
 
-  const messages = buildConversationMessages(truncatedHistory.slice(0, -1), language, recentEntries);
+  await validateThreadSources(truncatedHistory, options.readSources);
+  const hasSources = truncatedHistory.some((message) => message.threadSources?.length);
+  const messages = buildConversationMessages(truncatedHistory.slice(0, -1), language, hasSources ? undefined : recentEntries);
   messages.push({ role: 'user', content: lastMessage.content });
 
   const response = await generateChatCompletion(messages, apiKey, {

@@ -6,6 +6,7 @@ export interface AppUser {
 }
 
 export interface ConversationMessage {
+  threadSources?: import('@/ai/types/chat').ThreadSource[];
   role: 'user' | 'assistant';
   content: string;
   timestamp: string; // ISO 8601 — no Firebase Timestamp
