@@ -1,4 +1,7 @@
 {
+  "accountMenu": "My account",
+  "welcomeMivoa": "Welcome to Mivoa",
+  "onboardingOpenRouter": "Connect to OpenRouter or enter your API key to use the AI features.",
   "appName": "Mivoa",
   "appSubtitle": "Your AI-assisted journal",
   "loading": "Loading...",

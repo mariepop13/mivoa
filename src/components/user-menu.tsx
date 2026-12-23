@@ -5,6 +5,7 @@ import { LogOut, User as UserIcon } from 'lucide-react';
 import { FirebaseContext } from '@/firebase';
 import { signInWithGoogle } from '@/firebase/non-blocking-login';
 import { useStorage } from '@/repositories/storage-provider';
+import { clearPendingOAuth } from '@/lib/openrouter-oauth';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -54,6 +55,7 @@ export function UserMenu(): React.JSX.Element {
     }
     try {
       await backend.signOut();
+      clearPendingOAuth();
     } catch (error) {
       console.error('Logout failed:', error);
       toast({
@@ -87,7 +89,7 @@ export function UserMenu(): React.JSX.Element {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-10 w-10 rounded-full">
+        <Button variant="ghost" aria-label={t('accountMenu')} className="relative h-10 w-10 rounded-full">
           <Avatar className="h-10 w-10">
             <AvatarImage src={user.photoURL || ''} alt={user.displayName || ''} />
             <AvatarFallback>{user.displayName?.charAt(0) || <UserIcon />}</AvatarFallback>

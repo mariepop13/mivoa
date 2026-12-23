@@ -21,6 +21,17 @@ describe('LocalStorageBackend', () => {
     unsub();
   });
 
+  it('disconnects OpenRouter while preserving the journal and model', async () => {
+    await backend.createEntry('saved', { content: 'Keep', date: '2026-01-01' });
+    await backend.updateSettings({ openRouterApiKey: 'fake', selectedModel: 'my-model' });
+    const notify = vi.fn();
+    const unsubscribe = backend.subscribeToSettings(notify);
+    await backend.signOut();
+    expect(notify).toHaveBeenLastCalledWith({ selectedModel: 'my-model' });
+    expect((await backend.getEntries(['saved']))[0].content).toBe('Keep');
+    unsubscribe();
+  });
+
   it('createEntry then subscribeToEntriesByDate returns created entry', async () => {
     await backend.createEntry('e1', { content: 'hello', date: '2026-01-01' });
 
