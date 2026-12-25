@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   initiateOAuthFlow,
+  invalidatePendingOAuth,
   exchangeAuthCodeForApiKey,
 } from '../openrouter-oauth';
 import { generatePKCEPair } from '../pkce';
@@ -28,7 +29,9 @@ const mockWindowLocation = {
 // eslint-disable-next-line max-lines-per-function
 describe('openrouter-oauth', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    localStorage.clear();
+    mockWindowLocation.href = '';
     Object.defineProperty(window, 'sessionStorage', {
       value: mockSessionStorage,
       writable: true,
@@ -105,6 +108,25 @@ describe('openrouter-oauth', () => {
       expect(mockWindowLocation.href).toContain('code_challenge=test-challenge');
       expect(mockWindowLocation.href).toContain('code_challenge_method=S256');
       expect(mockWindowLocation.href).toContain('state=');
+    });
+
+    it('stores the current logout generation with the pending authorization', async () => {
+      invalidatePendingOAuth();
+      await initiateOAuthFlow('https://example.com/callback');
+
+      expect(mockSessionStorage.setItem).toHaveBeenCalledWith(
+        'openrouter_oauth_pending_generation',
+        expect.stringMatching(/^[a-f0-9]{32}$/)
+      );
+    });
+
+    it('cancels authorization if logout occurs during PKCE generation', async () => {
+      const initiation = initiateOAuthFlow('https://example.com/callback');
+      invalidatePendingOAuth();
+
+      await expect(initiation).rejects.toThrow('OpenRouter authorization cancelled');
+      expect(mockSessionStorage.setItem).not.toHaveBeenCalled();
+      expect(mockWindowLocation.href).toBe('');
     });
 
     it('should handle sessionStorage errors', async () => {
@@ -222,6 +244,27 @@ describe('openrouter-oauth', () => {
       expect(mockSessionStorage.removeItem).toHaveBeenCalledWith('openrouter_oauth_state');
     });
 
+    it('rejects a callback after logout in another tab, before sending the code', async () => {
+      invalidatePendingOAuth();
+
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow(
+        'OpenRouter authorization cancelled'
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mockSessionStorage.removeItem).toHaveBeenCalledWith('openrouter_oauth_pkce');
+    });
+
+    it('discards an exchange result if another tab logs out during the request', async () => {
+      vi.mocked(fetch).mockImplementation(async () => {
+        invalidatePendingOAuth();
+        return Response.json({ key: 'fake-key' });
+      });
+
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow(
+        'OpenRouter authorization cancelled'
+      );
+    });
+
     it('should handle API errors', async () => {
       const mockResponse: MockFetchResponse = {
         ok: false,
@@ -240,4 +283,3 @@ describe('openrouter-oauth', () => {
     });
   });
 });
-

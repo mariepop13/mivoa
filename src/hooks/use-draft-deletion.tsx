@@ -162,15 +162,14 @@ export function useDraftDeletion({
     }
 
     try {
-      const dateKey = format(selectedDate, 'yyyy-MM-dd');
+      const dateKey = undoableDraft.draftData.date || format(selectedDate, 'yyyy-MM-dd');
       const conversationHistory = undoableDraft.draftData.conversationHistory || [];
 
       await saveConversationDraft({
         draftId: undoableDraft.draftId,
         entryDateKey: dateKey,
         conversationHistory: conversationHistory.map(msg => ({
-          role: msg.role,
-          content: msg.content,
+          ...msg,
           timestamp: normalizeTimestamp(msg.timestamp),
         })),
         backend,

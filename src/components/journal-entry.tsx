@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, memo } from 'react';
+import { JournalGuide } from './journal-guide';
 import { JournalEntryStatus } from '@/components/journal-entry-status';
 import { JournalEntryActions } from '@/components/journal-entry-actions';
 import { EntryDateHeader } from '@/components/entry-date-header';
@@ -80,6 +81,9 @@ function JournalEntryComponent({
         recentEntries={recentEntries}
         onContentChange={handleContentChange}
       />
+      {process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local' && localContent.trim() && (
+        <JournalGuide content={localContent} onChange={handleContentChange} entryId={entryId ?? null} />
+      )}
       <EntryDetections
         places={places}
         characters={characters}
@@ -97,7 +101,7 @@ function JournalEntryComponent({
         />
       )}
       <div className="mt-5 sm:mt-6 lg:mt-8 px-4 sm:px-6 lg:px-8 pb-4 sm:pb-5 lg:pb-6 pt-4 sm:pt-5 lg:pt-6 border-t 
-        border-border/60 bg-muted/40 backdrop-blur-sm flex flex-col sm:flex-row items-start sm:items-center 
+        border-border/60 bg-muted/40 backdrop-blur-sm flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center
         justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm">
           <JournalEntryStatus isLoading={isLoading} isSaved={isSaved} error={error} />

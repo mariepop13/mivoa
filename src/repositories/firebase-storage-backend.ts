@@ -1,6 +1,6 @@
 import {
   collection, doc, query, where, onSnapshot,
-  setDoc, updateDoc, deleteDoc, writeBatch, getDoc,
+  setDoc, updateDoc, deleteDoc, writeBatch, getDoc, getDocFromServer,
   serverTimestamp, Timestamp, arrayUnion, arrayRemove,
   type Firestore,
 } from 'firebase/firestore';
@@ -35,9 +35,10 @@ function firestoreDocToEntry(id: string, data: Record<string, unknown>): Entry {
     isDraft: data.isDraft as boolean | undefined,
     conversationMode: data.conversationMode as boolean | undefined,
     conversationHistory: (data.conversationHistory as Array<{
-      role: 'user' | 'assistant'; content: string; timestamp: unknown;
+      role: 'user' | 'assistant'; content: string; timestamp: unknown; threadSources?: import('@/ai/types/chat').ThreadSource[];
     }> | undefined)?.map((m) => ({
       role: m.role,
+      ...(m.threadSources ? { threadSources: m.threadSources } : {}),
       content: m.content,
       timestamp: timestampToIso(m.timestamp),
     })),
@@ -173,12 +174,13 @@ export class FirebaseStorageBackend implements StorageBackend {
     );
   }
 
-  async getEntries(ids: string[]): Promise<Entry[]> {
+  async getEntries(ids: string[], options?: { requireFresh?: boolean }): Promise<Entry[]> {
     if (!this.currentUser) return [];
     const uid = this.currentUser.uid;
     const results = await Promise.all(
-      ids.map((id) => getDoc(doc(this.firestore, `users/${uid}/entries/${id}`)))
+      ids.map((id) => (options?.requireFresh ? getDocFromServer : getDoc)(doc(this.firestore, `users/${uid}/entries/${id}`)))
     );
+    if (this.currentUser?.uid !== uid) throw new Error('Not authenticated');
     return results
       .filter((snap) => snap.exists())
       .map((snap) => firestoreDocToEntry(snap.id, snap.data() as Record<string, unknown>));

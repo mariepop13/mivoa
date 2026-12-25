@@ -55,7 +55,7 @@ describe('model-service', () => {
 
       vi.mocked(fetch).mockResolvedValue(mockResponse as unknown as Response);
 
-      await expect(fetchAvailableModels('test-api-key')).rejects.toThrow('OpenRouter API error: 401 Unauthorized');
+      await expect(fetchAvailableModels('test-api-key')).rejects.toThrow('OpenRouter HTTP 401');
     });
 
     it('should throw error on network failure', async () => {

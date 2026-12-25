@@ -5,7 +5,7 @@ import { JournalBottomBar } from '../journal-bottom-bar';
 describe('JournalBottomBar', () => {
   const defaultProps = {
     onViewModeChange: vi.fn(),
-    onSidebarToggle: vi.fn(),
+    onEntries: vi.fn(),
     shouldShowChat: false,
   };
 
@@ -16,10 +16,10 @@ describe('JournalBottomBar', () => {
     expect(screen.getByRole('button', { name: /chat/i })).toBeInTheDocument();
   });
 
-  it('calls onSidebarToggle when Entries button is clicked', () => {
+  it('calls onEntries when Entries button is clicked', () => {
     render(<JournalBottomBar {...defaultProps} />);
     fireEvent.click(screen.getByRole('button', { name: /entr/i }));
-    expect(defaultProps.onSidebarToggle).toHaveBeenCalledOnce();
+    expect(defaultProps.onEntries).toHaveBeenCalledOnce();
   });
 
   it('calls onViewModeChange with summary when Journal button is clicked', () => {
@@ -32,6 +32,11 @@ describe('JournalBottomBar', () => {
     render(<JournalBottomBar {...defaultProps} />);
     fireEvent.click(screen.getByRole('button', { name: /chat/i }));
     expect(defaultProps.onViewModeChange).toHaveBeenCalledWith('chat');
+  });
+
+  it('marks only Entries as current while the library is open', () => {
+    render(<JournalBottomBar {...defaultProps} entriesOpen />);
+    expect(screen.getByRole('button', { current: 'page' })).toHaveTextContent(/entries/i);
   });
 
   it('shows Journal button as active when shouldShowChat is false', () => {

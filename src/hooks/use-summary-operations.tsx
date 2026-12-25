@@ -1,3 +1,4 @@
+import { validateThreadSources } from '@/ai/utils/thread-context';
 import { useCallback, useContext } from 'react';
 import { useStorage } from '@/repositories/storage-provider';
 import { generateEntryId, saveSummaryAsEntry, triggerEntryAnalysis } from '@/app/handlers/journal-handlers';
@@ -18,15 +19,18 @@ interface UseSummaryOperationsParams {
 
 interface UseSummaryOperationsResult {
   handleSummarizeConversation: (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
+    draftId?: string | null
   ) => Promise<void>;
 }
 
 function convertToChatMessages(
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>
 ): ChatMessage[] {
   return conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+    ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: msg.timestamp,
   }));
@@ -43,7 +47,7 @@ async function performSummarization({
   analyze,
   updateEntryState,
 }: {
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>;
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>;
   draftId?: string | null;
   dateKey: string;
   apiKey: string;
@@ -55,6 +59,7 @@ async function performSummarization({
 }): Promise<void> {
   const lang = (language || 'en') as 'en' | 'fr';
   const chatMessages = convertToChatMessages(conversationHistory);
+  await validateThreadSources(chatMessages, (ids) => backend.getEntries(ids, { requireFresh: true }));
   const summary = await generateConversationSummary(chatMessages, apiKey, lang, selectedModel);
   const entryId = draftId || generateEntryId(dateKey);
   await saveSummaryAsEntry({
@@ -82,7 +87,7 @@ export function useSummaryOperations({
   const { analyze } = useEntryAnalysis();
 
   const handleSummarizeConversation = useCallback(async (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>,
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
     draftId?: string | null
   ) => {
     if (!apiKey || !backend) {

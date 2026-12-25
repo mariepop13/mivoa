@@ -42,7 +42,7 @@ export function getSdks(firebaseApp: FirebaseApp): FirebaseSdks {
   }
 
   let analytics: Analytics | null = null;
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR !== 'true') {
     try {
       analytics = getAnalytics(firebaseApp);
     } catch (error) {

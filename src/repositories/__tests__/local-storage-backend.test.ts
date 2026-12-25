@@ -6,6 +6,7 @@ describe('LocalStorageBackend', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     backend = new LocalStorageBackend();
   });
 
@@ -19,6 +20,70 @@ describe('LocalStorageBackend', () => {
       photoURL: null,
     });
     unsub();
+  });
+
+  it('disconnects OpenRouter while preserving the journal and model', async () => {
+    await backend.createEntry('saved', { content: 'Keep', date: '2026-01-01' });
+    await backend.updateSettings({ openRouterApiKey: 'fake', selectedModel: 'my-model' });
+    const notify = vi.fn();
+    const unsubscribe = backend.subscribeToSettings(notify);
+    await backend.signOut();
+    expect(notify).toHaveBeenLastCalledWith({ selectedModel: 'my-model' });
+    expect((await backend.getEntries(['saved']))[0].content).toBe('Keep');
+    unsubscribe();
+  });
+
+  it('preserves pending authorization when another tab changes an unrelated setting', async () => {
+    const notify = vi.fn();
+    const unsubscribe = backend.subscribeToSettings(notify);
+    try {
+      sessionStorage.setItem('openrouter_oauth_state', 'pending-state');
+      await backend.updateSettings({ selectedModel: 'another-model' });
+      window.dispatchEvent(new StorageEvent('storage', { key: 'mivoa:local:settings:v1' }));
+
+      expect(notify).toHaveBeenLastCalledWith({ selectedModel: 'another-model' });
+      expect(sessionStorage.getItem('openrouter_oauth_state')).toBe('pending-state');
+      expect(localStorage.getItem('mivoa:openrouter:logout-generation')).toBeNull();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('invalidates pending authorization when explicitly removing a key that is already absent', async () => {
+    sessionStorage.setItem('openrouter_oauth_state', 'pending-state');
+    await backend.updateSettings({ openRouterApiKey: undefined });
+
+    expect(sessionStorage.getItem('openrouter_oauth_state')).toBeNull();
+    expect(localStorage.getItem('mivoa:openrouter:logout-generation')).toMatch(/^[a-f0-9]{32}$/);
+  });
+
+  it('clears stale OAuth data without cancelling a newer login on a delayed logout event', () => {
+    const unsubscribe = backend.subscribeToSettings(vi.fn());
+    const key = 'mivoa:openrouter:logout-generation';
+    try {
+      localStorage.setItem(key, 'current');
+      sessionStorage.setItem('openrouter_oauth_state', 'old');
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+      expect(sessionStorage.getItem('openrouter_oauth_state')).toBeNull();
+
+      sessionStorage.setItem('openrouter_oauth_pending_generation', 'current');
+      sessionStorage.setItem('openrouter_oauth_state', 'new');
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+      expect(sessionStorage.getItem('openrouter_oauth_state')).toBe('new');
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('changes the generation on every sign-out even when no settings exist', async () => {
+    await backend.signOut();
+    const firstGeneration = localStorage.getItem('mivoa:openrouter:logout-generation');
+    await backend.signOut();
+    const secondGeneration = localStorage.getItem('mivoa:openrouter:logout-generation');
+
+    expect(firstGeneration).toMatch(/^[a-f0-9]{32}$/);
+    expect(secondGeneration).toMatch(/^[a-f0-9]{32}$/);
+    expect(secondGeneration).not.toBe(firstGeneration);
   });
 
   it('createEntry then subscribeToEntriesByDate returns created entry', async () => {

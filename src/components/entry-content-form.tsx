@@ -54,6 +54,7 @@ export function EntryContentForm({
         {!content.trim() && (
           <div className="mb-5 sm:mb-6">
             <AiPromptSuggestion
+              localOnly={process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local'}
               recentEntries={recentEntries}
               onPromptSelected={(prompt) => {
                 onContentChange(prompt);
@@ -67,10 +68,10 @@ export function EntryContentForm({
           placeholder={t('writeYourThoughts')}
           aria-label={t('writeYourThoughts')}
           className="flex-1 w-full resize-none bg-transparent text-foreground
-            placeholder:text-muted-foreground/50 focus:outline-none focus-visible:ring-2
+            placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2
             focus-visible:ring-ring text-base sm:text-[1.125rem]
             leading-[1.85] font-serif py-2 tracking-[0.01em]"
-          style={{ minHeight: TEXTAREA_MIN_HEIGHT }}
+          style={{ minHeight: process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local' ? 'clamp(9rem, 23dvh, 20rem)' : TEXTAREA_MIN_HEIGHT }}
         />
         <div className="mt-2">
           <WordCountBadge content={content} />

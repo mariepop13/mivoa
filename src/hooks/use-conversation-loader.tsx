@@ -17,6 +17,8 @@ export function useConversationLoader({
     if (initialDraft && hasLoadedDraftRef.current !== currentDraftId) {
       const loadedMessages: ChatMessage[] = initialDraft.messages.map((msg) => ({
         role: msg.role,
+        ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+        ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
         content: msg.content,
         timestamp: msg.timestamp instanceof Date ? msg.timestamp : msg.timestamp.toDate(),
       }));

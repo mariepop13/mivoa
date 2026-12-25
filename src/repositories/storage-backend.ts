@@ -23,7 +23,7 @@ export interface StorageBackend {
 
   subscribeToSettings(callback: (settings: Settings | null) => void): Unsubscribe;
 
-  getEntries(ids: string[]): Promise<Entry[]>;
+  getEntries(ids: string[], options?: { requireFresh?: boolean }): Promise<Entry[]>;
   createEntry(entryId: string, data: EntryCreateData): Promise<void>;
   updateEntry(entryId: string, data: EntryUpdateData): Promise<void>;
   deleteEntry(entryId: string): Promise<void>;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, memo, useState, useCallback } from 'react';
+import { memo, useState, useCallback } from 'react';
 import { useChatConversation } from '@/hooks/use-chat-conversation';
 import { useConversationLoader } from '@/hooks/use-conversation-loader';
 import { ChatMessagesList } from '@/components/chat-messages-list';
@@ -11,6 +11,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import type { ChatMessage } from '@/ai/types/chat';
 import type { JournalEntryData } from '@/hooks/use-journal-entries';
 import type { RecentEntry } from '@/ai/types/journal';
+import { ResumeThread } from '@/components/resume-thread';
 import { getEntryKind } from '@/utils/entry-kind';
 
 const MIN_MESSAGES_FOR_SUMMARY = 2;
@@ -18,6 +19,8 @@ const MIN_MESSAGES_FOR_SUMMARY = 2;
 interface ConversationMessage {
   role: 'user' | 'assistant';
   content: string;
+  memoryRefs?: import('@/ai/types/chat').MemoryRef[];
+  threadSources?: import('@/ai/types/chat').ThreadSource[];
   timestamp: Date;
 }
 
@@ -98,7 +101,6 @@ function JournalChatComponent({
     onDraftDelete,
     recentEntries,
   });
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const currentDraftId = initialDraft?.draftId || initialDraft?.entryId || null;
   const isDraftActive = Boolean(currentDraftId && draftData && getEntryKind(draftData) === 'draft');
 
@@ -113,18 +115,12 @@ function JournalChatComponent({
     loadConversation,
   });
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages, isTyping]);
-
   const handleSummarize = () => {
     if (!onSummarize) return;
     const conversationHistory = messages.map((msg) => ({
       role: msg.role,
+      ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+      ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
       content: msg.content,
       timestamp: convertTimestamp(msg.timestamp),
     }));
@@ -137,10 +133,17 @@ function JournalChatComponent({
   };
 
   const hasUserMessages = messages.some((msg) => msg.role === 'user');
-  const canSummarize = messages.length >= MIN_MESSAGES_FOR_SUMMARY && hasUserMessages;
+  const canSummarize = !isTyping && !error && messages.length >= MIN_MESSAGES_FOR_SUMMARY && hasUserMessages;
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-h-0 flex-1">
+      <ResumeThread
+        key={currentDraftId || dateKey}
+        manual={messages.some(message => message.threadSources?.length)}
+        onContinue={sendMessage}
+        busy={isTyping || isLoadingSummary || (hasUserMessages && !draftId && !error)}
+        entryId={initialDraft?.entryId}
+      />
       {isDraftActive && onDraftDelete && (
         <div className="border-b border-border/60 bg-card/50 backdrop-blur-sm px-4 sm:px-6 py-3 flex items-center justify-end">
           <DraftDeleteButton
@@ -163,7 +166,6 @@ function JournalChatComponent({
         onRegenerate={regenerateFrom}
         onUndoEdit={undoEdit}
       />
-      <div ref={messagesEndRef} id="messages-end" />
       <ChatInputForm
         onSend={sendMessage}
         isTyping={isTyping}

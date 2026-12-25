@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useMemo, useEffect, startTransition } from 'react';
+import { LocalStorageBackend } from '@/repositories/local-storage-backend';
 import { useStorage, useEntriesByDate, useEntry, useEntriesInDateRange } from '@/repositories/storage-provider';
 import { getEntryKind } from '@/utils/entry-kind';
 import { format } from 'date-fns';
@@ -41,6 +42,8 @@ export interface JournalEntryData {
   conversationHistory?: Array<{
     role: 'user' | 'assistant';
     content: string;
+    memoryRefs?: import('@/ai/types/chat').MemoryRef[];
+    threadSources?: import('@/ai/types/chat').ThreadSource[];
     timestamp: string;
   }>;
   summaryGeneratedAt?: string;
@@ -75,7 +78,7 @@ interface UseJournalEntriesResult {
   saveEntry: (newContent: string) => Promise<void>;
   handleDelete: () => Promise<void>;
   handleSummarizeConversation: (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>,
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
     draftId?: string | null
   ) => Promise<void>;
   isGeneratingSummary: boolean;
@@ -147,6 +150,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
   }, [selectedEntryData]);
 
   useEffect(() => {
+    if ((selectedEntryData?.id ?? null) !== selectedEntryId) return;
     if (!hasInitializedRef.current && selectedEntryData !== undefined && !selectedEntryLoading) {
       if (content !== initialContent || title !== initialTitle) {
         startTransition(() => {
@@ -156,7 +160,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
       }
       hasInitializedRef.current = true;
     }
-  }, [selectedEntryData, selectedEntryLoading, content, title, initialContent, initialTitle]);
+  }, [selectedEntryId, selectedEntryData, selectedEntryLoading, content, title, initialContent, initialTitle]);
 
   const updateEntryState = useCallback((entryId: string, newContent: string, newTitle: string): void => {
     hasInitializedRef.current = false;
@@ -189,7 +193,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
   });
 
   const recentEntries = useMemo(() => {
-    if (!recentEntriesRaw) return [];
+    if (backend instanceof LocalStorageBackend || !recentEntriesRaw) return [];
 
     return (recentEntriesRaw as unknown as (JournalEntryData & { id: string })[])
       .filter((entry) => (
@@ -201,7 +205,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, MAX_RECENT_ENTRIES)
       .map((entry) => entry);
-  }, [recentEntriesRaw, selectedEntryId, sevenDaysAgoKey, dateKey]);
+  }, [backend, recentEntriesRaw, selectedEntryId, sevenDaysAgoKey, dateKey]);
 
   const selectedEntry = useMemo(
     () => entries?.find(e => e.id === selectedEntryId),
@@ -230,11 +234,13 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
     try {
       const conversationHistory = messages.map((msg) => ({
         role: msg.role,
+        ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+        ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
         content: msg.content,
         timestamp: toDate(msg.timestamp),
       }));
 
-      if (entryId && !currentDraftId) {
+      if (entryId && (!currentDraftId || entryId === currentDraftId)) {
         await updateConversationEntry({
           entryId,
           conversationHistory,

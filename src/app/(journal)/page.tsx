@@ -2,17 +2,16 @@
 
 import { useState, useEffect, useContext, useCallback } from 'react';
 import { format } from 'date-fns';
-import { JournalSidebar } from '@/components/journal-sidebar';
 import { JournalMainContent } from '@/components/journal-main-content';
 import { JournalLoadingState } from '@/components/journal-loading-state';
 import { TemplatePromptDialog } from '@/components/template-prompt-dialog';
 import { FirebaseContext } from '@/firebase';
 import { useTranslation } from '@/hooks/use-translation';
+import { useThreadSourceLink } from '@/hooks/use-thread-source-link';
 import { useJournalEntries } from '@/hooks/use-journal-entries';
 import { useJournalAuth } from '@/hooks/use-journal-auth';
 import { useJournalHandlers } from '@/hooks/use-journal-handlers';
 import { useTemplateConversation } from '@/hooks/use-template-conversation';
-import { formatEntryTime } from '@/utils/journal-utils';
 import { parseEntryDate } from '@/utils/entry-linking-utils';
 import type { EntryTemplate } from '@/hooks/use-entry-templates';
 import type { JournalEntryData } from '@/hooks/use-journal-entries';
@@ -45,54 +44,17 @@ function useJournalEffects({
   }, [selectedEntryData, setContent, setTitle]);
 }
 
-function buildSidebarProps({
-  selectedDate,
-  journalEntries,
-  isSidebarOpen,
-  setIsSidebarOpen,
-  handlers,
-  handleTemplateSelect,
-  onDateChange,
-}: {
-  selectedDate: Date;
-  journalEntries: ReturnType<typeof useJournalEntries>;
-  isSidebarOpen: boolean;
-  setIsSidebarOpen: (open: boolean) => void;
-  handlers: ReturnType<typeof useJournalHandlers>;
-  handleTemplateSelect: (template: EntryTemplate) => void;
-  onDateChange: (date: Date) => void;
-}) {
-  return {
-    selectedDate,
-    entries: journalEntries.entries,
-    selectedEntryId: journalEntries.selectedEntryId,
-    isSidebarOpen,
-    isSaving: journalEntries.isSaving,
-    onClose: () => setIsSidebarOpen(false),
-    onNewEntry: handlers.handleNewEntry,
-    onEntrySelect: handlers.handleEntrySelect,
-    formatEntryTime,
-    onTemplateSelect: handleTemplateSelect,
-    onDateChange,
-    handleDeleteDraft: journalEntries.handleDeleteDraft,
-  };
-}
-
 function buildMainContentProps({
   selectedDate,
   journalEntries,
-  setIsSidebarOpen,
   handlers,
-  onDateChange: _onDateChange,
   handleNavigateToEntry,
   handleLinksUpdated,
   linksVersion,
 }: {
   selectedDate: Date;
   journalEntries: ReturnType<typeof useJournalEntries>;
-  setIsSidebarOpen: (open: boolean) => void;
   handlers: ReturnType<typeof useJournalHandlers>;
-  onDateChange: (date: Date) => void;
   handleNavigateToEntry: (entry: JournalEntryData & { id: string }) => void;
   handleLinksUpdated: () => void;
   linksVersion: number;
@@ -129,14 +91,13 @@ function buildMainContentProps({
       conversationEntryForDate: journalEntries.conversationEntryForDate,
     },
     dateKey: format(selectedDate, DATE_KEY_FORMAT),
-    onSidebarToggle: () => setIsSidebarOpen(true),
   };
 }
 
 function JournalApp(): React.JSX.Element {
   const authState = useJournalAuth();
+  const [threadRequest, setThreadRequest] = useState<{ id: string; mode?: 'chat' | 'summary' } | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<EntryTemplate | null>(null);
   const [isPromptDialogOpen, setIsPromptDialogOpen] = useState(false);
 
@@ -148,11 +109,12 @@ function JournalApp(): React.JSX.Element {
     selectedEntryData,
   } = journalEntries;
 
+  useThreadSourceLink(setSelectedDate, setSelectedEntryId);
+
   const { createConversationFromPrompt } = useTemplateConversation({
     selectedDate,
     onSuccess: (draftId) => {
       setSelectedEntryId(draftId);
-      setIsSidebarOpen(false);
     },
     onError: (error) => {
       console.error('Failed to create conversation:', error);
@@ -168,7 +130,6 @@ function JournalApp(): React.JSX.Element {
 
   const handlers = useJournalHandlers({
     journalEntries,
-    setIsSidebarOpen,
   });
 
   const handleDateChange = useCallback((date: Date) => {
@@ -179,7 +140,6 @@ function JournalApp(): React.JSX.Element {
   const handleTemplateSelect = useCallback((template: EntryTemplate) => {
     setSelectedTemplate(template);
     setIsPromptDialogOpen(true);
-    setIsSidebarOpen(false);
   }, []);
 
   const handleUsePrompt = useCallback(
@@ -204,32 +164,30 @@ function JournalApp(): React.JSX.Element {
     return <JournalLoadingState />;
   }
 
-  const sidebarProps = buildSidebarProps({
-    selectedDate,
-    journalEntries,
-    isSidebarOpen,
-    setIsSidebarOpen,
-    handlers,
-    handleTemplateSelect,
-    onDateChange: handleDateChange,
-  });
-
   const mainContentProps = buildMainContentProps({
     selectedDate,
     journalEntries,
-    setIsSidebarOpen,
     handlers,
-    onDateChange: setSelectedDate,
     handleNavigateToEntry,
     handleLinksUpdated,
     linksVersion,
   });
 
   return (
-    <main className="min-h-screen bg-background">
-      <div className="flex h-screen relative">
-        <JournalSidebar {...sidebarProps} />
-        <JournalMainContent {...mainContentProps} />
+    <main className="min-h-dvh bg-background">
+      <div className="flex h-dvh relative">
+        <JournalMainContent {...mainContentProps} threadRequest={threadRequest}
+          onOpenThread={id => setThreadRequest({ id })}
+          onNew={date => {
+            handleDateChange(date);
+            setContent('');
+            setTitle('');
+            setThreadRequest({ id: '', mode: 'summary' });
+          }}
+          onTemplate={(template, date) => {
+            handleDateChange(date);
+            handleTemplateSelect(template);
+          }} />
       </div>
       <TemplatePromptDialog
         open={isPromptDialogOpen}

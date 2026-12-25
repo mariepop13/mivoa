@@ -26,7 +26,7 @@ export function OAuthConnectButton(): React.JSX.Element {
     <Button
       onClick={handleOAuthConnect}
       disabled={isOAuthLoading}
-      className="w-full"
+      className="w-full h-auto min-h-11 whitespace-normal"
       variant="outline"
     >
       {isOAuthLoading ? (

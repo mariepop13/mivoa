@@ -1,4 +1,4 @@
-import { useEffect, useState, useContext } from 'react';
+import { useEffect, useState, useContext, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { exchangeAuthCodeForApiKey } from '@/lib/openrouter-oauth';
 import { OpenRouterApiKeyContext } from '@/context/OpenRouterApiKeyContext';
@@ -6,122 +6,62 @@ import { useTranslation } from '@/hooks/use-translation';
 
 const REDIRECT_DELAY_MS = 2000;
 
-type OAuthCallbackStatus = 'loading' | 'success' | 'error';
-
 interface UseOAuthCallbackResult {
-  status: OAuthCallbackStatus;
+  status: 'loading' | 'success' | 'error';
   errorMessage: string | null;
 }
 
-interface OAuthCallbackHandlers {
-  setApiKey: (key: string) => Promise<void>;
-  setStatus: (status: OAuthCallbackStatus) => void;
-  setErrorMessage: (error: string | null) => void;
-  pushRoute: (path: string) => void;
-}
-
-interface OAuthCallbackParams {
-  code: string | null;
-  state: string | null;
-  error: string | null;
-}
-
-function validateOAuthParams(
-  params: OAuthCallbackParams,
-  t: (key: string) => string
-): { isValid: boolean; errorMessage?: string } {
-  if (params.error) {
-    return { isValid: false, errorMessage: params.error };
-  }
-  if (!params.code) {
-    return { isValid: false, errorMessage: t('noAuthorizationCode') };
-  }
-  return { isValid: true };
-}
-
-async function handleOAuthSuccess(
-  code: string,
-  state: string | null,
-  handlers: OAuthCallbackHandlers
-): Promise<NodeJS.Timeout> {
-  const apiKey = await exchangeAuthCodeForApiKey(code, state ?? '');
-  await handlers.setApiKey(apiKey);
-  handlers.setStatus('success');
-  
-  return setTimeout(() => {
-    handlers.pushRoute('/');
-  }, REDIRECT_DELAY_MS);
-}
-
-async function handleOAuthCallback({
-  code,
-  state,
-  error,
-  handlers,
-  t,
-}: {
-  code: string | null;
-  state: string | null;
-  error: string | null;
-  handlers: OAuthCallbackHandlers;
-  t: (key: string) => string;
-}): Promise<NodeJS.Timeout | null> {
-  const validation = validateOAuthParams({ code, state, error }, t);
-  if (!validation.isValid) {
-    handlers.setErrorMessage(validation.errorMessage!);
-    handlers.setStatus('error');
-    return null;
-  }
-
-  try {
-    return await handleOAuthSuccess(code!, state, handlers);
-  } catch (error) {
-    console.error('Failed to exchange auth code:', error);
-    handlers.setErrorMessage(error instanceof Error ? error.message : 'Unknown error');
-    handlers.setStatus('error');
-    return null;
-  }
+interface Attempt {
+  code: string;
+  state: string;
+  completion: Promise<void>;
 }
 
 export function useOAuthCallback(): UseOAuthCallbackResult {
-  const searchParams = useSearchParams();
+  const params = useSearchParams();
+  const code = params.get('code');
+  const state = params.get('state') ?? '';
+  const error = params.get('error');
   const router = useRouter();
-  const { setApiKey } = useContext(OpenRouterApiKeyContext);
+  const { setApiKey, isLoading } = useContext(OpenRouterApiKeyContext);
   const { t } = useTranslation();
-  const [status, setStatus] = useState<OAuthCallbackStatus>('loading');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const attempt = useRef<Attempt | null>(null);
+  const [result, setResult] = useState<UseOAuthCallbackResult>({ status: 'loading', errorMessage: null });
 
   useEffect(() => {
-    let timeoutId: NodeJS.Timeout | null = null;
+    if (isLoading) return;
+    if (error || !code) {
+      setResult({ status: 'error', errorMessage: error || t('noAuthorizationCode') });
+      return;
+    }
 
-    const processCallback = async () => {
-      const code = searchParams.get('code');
-      const state = searchParams.get('state');
-      const error = searchParams.get('error');
+    // Translations and settings can re-render the callback while the one-use code is in flight.
+    if (attempt.current?.code !== code || attempt.current.state !== state) {
+      const completion = exchangeAuthCodeForApiKey(code, state).then(key => setApiKey(key));
+      attempt.current = { code, state, completion };
+      setResult({ status: 'loading', errorMessage: null });
+    }
 
-      timeoutId = await handleOAuthCallback({
-        code,
-        state,
-        error,
-        handlers: {
-          setApiKey,
-          setStatus,
-          setErrorMessage,
-          pushRoute: router.push.bind(router),
-        },
-        t,
+    let active = true;
+    let redirect: ReturnType<typeof setTimeout> | undefined;
+    void attempt.current.completion.then(() => {
+      if (!active) return;
+      setResult({ status: 'success', errorMessage: null });
+      redirect = setTimeout(() => router.replace('/'), REDIRECT_DELAY_MS);
+    }, reason => {
+      if (!active) return;
+      const message = reason instanceof Error ? reason.message : 'Unknown error';
+      setResult({
+        status: 'error',
+        errorMessage: message === 'Failed to exchange auth code: 403' ? t('openRouterAuthRejected') : message,
       });
-    };
-
-    processCallback();
+    });
 
     return () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
+      active = false;
+      clearTimeout(redirect);
     };
-  }, [searchParams, setApiKey, router, t]);
+  }, [code, state, error, isLoading, setApiKey, router, t]);
 
-  return { status, errorMessage };
+  return result;
 }
-

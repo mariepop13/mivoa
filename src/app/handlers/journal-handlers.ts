@@ -79,7 +79,7 @@ interface SaveSummaryParams {
   entryId: string;
   entryDateKey: string;
   summary: { content: string; title: string; insights?: string[] };
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>;
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>;
   backend: StorageBackend;
   draftId?: string | null;
 }
@@ -89,6 +89,8 @@ export function saveSummaryAsEntry(params: SaveSummaryParams): Promise<void> {
   const finalEntryId = draftId || entryId;
   const conversationHistoryForStorage = conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+    ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: msg.timestamp.toISOString(),
   }));
@@ -121,7 +123,7 @@ export function saveSummaryAsEntry(params: SaveSummaryParams): Promise<void> {
 interface SaveConversationDraftParams {
   draftId: string | null;
   entryDateKey: string;
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>;
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>;
   backend: StorageBackend;
   forceCreate?: boolean;
 }
@@ -130,6 +132,8 @@ export async function saveConversationDraft(params: SaveConversationDraftParams)
   const { draftId, entryDateKey, conversationHistory, backend, forceCreate } = params;
   const conversationHistoryForStorage = conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+    ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: msg.timestamp.toISOString(),
   }));
@@ -164,7 +168,7 @@ export function deleteDraft(params: DeleteDraftParams): Promise<void> {
 
 interface UpdateConversationEntryParams {
   entryId: string;
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>;
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>;
   backend: StorageBackend;
 }
 
@@ -172,6 +176,8 @@ export function updateConversationEntry(params: UpdateConversationEntryParams): 
   const { entryId, conversationHistory, backend } = params;
   const conversationHistoryForStorage = conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+    ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: msg.timestamp.toISOString(),
   }));
