@@ -63,6 +63,7 @@ test('keeps input and navigation on screen while folding, rotating or resizing',
     await button(page, 'Mes fils').click();
     await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 0.98 });
     await page.keyboard.press('Escape');
-    await button(page, 'Fermer').click();
+    await button(page, 'Chat IA').click();
+    await expect(page.getByRole('textbox')).toBeInViewport({ ratio: 0.99 });
   }
 });

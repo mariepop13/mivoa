@@ -19,12 +19,23 @@ const i18n = {
 test.setTimeout(60000);
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/test-auth');
-  await page.waitForURL('/');
+  if (process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local') {
+    await page.route(/^https:/, route => route.abort());
+    await page.goto('/onboarding');
+    await page.evaluate(() => {
+      localStorage.setItem('mivoa-language', 'en');
+      localStorage.setItem('mivoa:local:settings:v1', JSON.stringify({ openRouterApiKey: 'synthetic' }));
+    });
+    await page.goto('/');
+  } else {
+    await page.goto('/test-auth');
+    await page.waitForURL('/');
+  }
+  await page.getByRole('button', { name: 'Entries', exact: true }).click();
   await page.getByRole('button', { name: i18n.dataManagement }).waitFor();
 });
 
-test('Data button is visible in sidebar header', async ({ page }) => {
+test('Data button is visible on the Entries page', async ({ page }) => {
   const dataButton = page.getByRole('button', { name: i18n.dataManagement });
   await expect(dataButton).toBeVisible();
 });

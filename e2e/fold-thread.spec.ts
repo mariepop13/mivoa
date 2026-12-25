@@ -3,10 +3,10 @@ import axe from 'axe-core';
 
 test.skip(process.env.NEXT_PUBLIC_STORAGE_BACKEND !== 'local', 'Local storage only');
 
-for (const width of [344, 820]) {
+for (const [width, height] of [[344, 760], [820, 760], [475, 638], [932, 553], [932, 551]]) {
   for (const theme of ['dark', 'light'] as const) {
-    test.describe(`Thread on Fold ${width} ${theme}`, () => {
-      test.use({ viewport: { width, height: 760 }, colorScheme: theme, isMobile: true, hasTouch: true });
+    test.describe(`Thread on Fold ${width}×${height} ${theme}`, () => {
+      test.use({ viewport: { width, height }, colorScheme: theme, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 });
 
       test('keeps controls visible and sends only confirmed sources', async ({ page, baseURL }, info) => {
         const requests: string[] = [];
@@ -40,7 +40,7 @@ for (const width of [344, 820]) {
         await click('Prévisualiser');
         await expect(dialog.locator('pre')).toContainText('Jardin');
         expect(requests).toHaveLength(0);
-        await click('Envoyer et reprendre ce fil');
+        await click('Envoyer dans un nouveau chat');
         await expect(dialog.getByText('Réponse fictive 1')).toBeVisible();
         await dialog.getByRole('textbox').fill('Suite');
         await page.setViewportSize({ width, height: 385 });
@@ -54,7 +54,7 @@ for (const width of [344, 820]) {
         expect(violations).toBe(0);
         await click('Envoyer');
         await expect(dialog.getByText('Réponse fictive 2')).toBeVisible();
-        await page.setViewportSize({ width, height: 760 });
+        await page.setViewportSize({ width, height });
         await click('Résumer la conversation');
         await expect(dialog.getByText('Résumé fictif')).toBeVisible();
         expect(requests.length).toBeGreaterThanOrEqual(3);

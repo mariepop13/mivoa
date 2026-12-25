@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('checkbox', { name: /Test journal/ }).check();
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.locator('pre')).toContainText('Synthetic example');
-  await page.getByRole('button', { name: 'Send and resume this thread' }).click();
+  await page.getByRole('button', { name: 'Send in a new chat' }).click();
   await expect(page.getByText('Synthetic reply')).toBeVisible();
 });
 
@@ -36,6 +36,7 @@ test('persists a follow-up immediately and links back to its original entry', as
   await expect(page.getByText('Synthetic reply')).toHaveCount(2);
   await page.getByRole('button', { name: 'Close / Cancel' }).click();
   await page.reload();
+  await page.getByRole('button', { name: 'Entries', exact: true }).click();
   await page.getByRole('button', { name: /^\d.*Draft/ }).click();
   await expect(page.getByText('Follow up')).toBeVisible();
   await page.getByRole('link', { name: 'Test journal' }).click();
@@ -67,9 +68,11 @@ test('blocks summary generation if the source disappeared', async ({ page }) => 
 test('summarizes a reopened thread without creating a second entry', async ({ page }) => {
   await page.getByRole('button', { name: 'Close / Cancel' }).click();
   await page.reload();
+  await page.getByRole('button', { name: 'Entries', exact: true }).click();
   await page.getByRole('button', { name: /^\d.*Draft/ }).click();
   await page.getByRole('button', { name: 'Summarize Conversation' }).click();
+  await expect(page.getByRole('textbox')).toHaveValue('A helpful summary');
+  await page.getByRole('button', { name: 'Entries', exact: true }).click();
   await expect(page.getByRole('button', { name: /Reflection/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^\d.*Draft/ })).toHaveCount(0);
-  await expect(page.getByRole('textbox')).toHaveValue('A helpful summary');
 });

@@ -3,12 +3,12 @@ import axe from 'axe-core';
 
 test.skip(process.env.NEXT_PUBLIC_STORAGE_BACKEND !== 'local', 'Local storage only');
 
-for (const width of [344, 820]) {
+for (const [width, height] of [[344, 760], [820, 720], [475, 638], [932, 553], [932, 551]]) {
   for (const theme of ['dark', 'light'] as const) {
-    test.describe(`Fold ${width} ${theme}`, () => {
+    test.describe(`Fold ${width}×${height} ${theme}`, () => {
       test.use({
-        colorScheme: theme, isMobile: true, hasTouch: true,
-        viewport: { width, height: width === 344 ? 760 : 720 },
+        colorScheme: theme, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625,
+        viewport: { width, height },
       });
 
       test('settings, model selection and advanced search contrast', async ({ page, baseURL }, info) => {
@@ -40,9 +40,21 @@ for (const width of [344, 820]) {
           const panel = page.getByRole(role);
           await expect(panel).toBeVisible();
           await expect(page.locator('html')).toHaveClass(new RegExp(theme));
-          await info.attach(name, {
-            body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png',
+          const bounds = await panel.boundingBox();
+          expect(bounds).not.toBeNull();
+          if (bounds) {
+            expect.soft(bounds.x, name).toBeGreaterThanOrEqual(-1);
+            expect.soft(bounds.y, name).toBeGreaterThanOrEqual(-1);
+            expect.soft(bounds.x + bounds.width, name).toBeLessThanOrEqual(width + 1);
+            expect.soft(bounds.y + bounds.height, name).toBeLessThanOrEqual(height + 1);
+          }
+          const screenshot = await page.screenshot({
+            animations: 'disabled',
+            path: process.env.MIVOA_REVIEW_DIR
+              ? `${process.env.MIVOA_REVIEW_DIR}/${theme}${width}x${height}-${name}.png`
+              : undefined,
           });
+          await info.attach(name, { body: screenshot, contentType: 'image/png' });
           const result = await panel.evaluate(async element => {
             const report = await (window as unknown as { axe: typeof axe }).axe.run(element, { runOnly: ['color-contrast'] });
             return {

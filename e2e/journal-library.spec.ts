@@ -36,12 +36,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('opens an entry from one month ago', async ({ page }) => {
+  await button(page, 'Entrées').click();
   await button(page, 'Au fil du temps').click();
   await page.getByRole('dialog').getByText('Le rivage').click();
   await expect(page.getByRole('textbox')).toHaveValue(entry.content);
 });
 
 test('opens the conversation of a saved thread directly', async ({ page }) => {
+  await button(page, 'Entrées').click();
   await button(page, 'Mes fils').click();
   await page.getByRole('dialog').getByText('Le retour').click();
   await expect(page.getByText('Réponse précédente')).toBeVisible();
@@ -49,6 +51,7 @@ test('opens the conversation of a saved thread directly', async ({ page }) => {
 });
 
 test('combines date and metadata filters with accent insensitive text', async ({ page }) => {
+  await button(page, 'Entrées').click();
   await button(page, 'Recherche avancée').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('searchbox').fill('cafe');
@@ -62,6 +65,7 @@ test('combines date and metadata filters with accent insensitive text', async ({
 });
 
 test('restores threads with their references without overwriting newer text or exporting settings', async ({ page }) => {
+  await button(page, 'Entrées').click();
   await button(page, 'Sauvegarde locale').click();
   const pending = page.waitForEvent('download');
   await button(page, 'Télécharger ma sauvegarde').click();
@@ -72,6 +76,7 @@ test('restores threads with their references without overwriting newer text or e
     localStorage.setItem(key, JSON.stringify({ original: { ...original, content: 'Newer text' } }));
   }, key);
   await page.reload();
+  await button(page, 'Entrées').click();
   await button(page, 'Sauvegarde locale').click();
   await page.getByRole('dialog').locator('input[type=file]').setInputFiles({
     name: 'journal.json', mimeType: 'application/json', buffer: backup,
