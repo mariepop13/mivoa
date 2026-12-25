@@ -25,7 +25,7 @@ function displayDate(date: string, language: string) {
 }
 
 function resultTitle(entry: Entry, sources: string, fallback: string) {
-  return entry.title || sources || entry.content.split('\n')[0] || fallback;
+  return entry.title || sources || entry.conversationHistory?.find(m => m.role === 'user')?.content || entry.content.split('\n')[0] || fallback;
 }
 
 function Results({ entries, open, thread = false }: Section & { thread?: boolean }) {
@@ -42,7 +42,7 @@ function Results({ entries, open, thread = false }: Section & { thread?: boolean
           <span className="text-xs text-muted-foreground">{displayDate(entry.date, language)}
             {entry.isDraft ? ` · ${  t('draft')}` : thread && ` · ${  t('summary')}`}</span>
           <span className="block truncate font-medium">{title}</span>
-          {thread && entry.title && <span className="block truncate text-xs">{t('librarySources')} · {sources}</span>}
+          {thread && sources && entry.title && <span className="block truncate text-xs">{t('librarySources')} · {sources}</span>}
           <span className="line-clamp-2 break-words text-sm text-muted-foreground">
             {(thread ? last : entry.content) || last}
           </span>
@@ -139,7 +139,7 @@ export function JournalLibrary({ disabled, onOpen }: { disabled: boolean; onOpen
   const [tool, setTool] = useState<Tool | null>(null);
   const local = backend instanceof LocalStorageBackend;
   return <>
-    <div className="grid grid-cols-2 gap-1 border-b p-2">
+    <div className="grid grid-cols-2 gap-1 rounded-xl border bg-card p-2 sm:grid-cols-4">
       {(Object.keys(tools) as Tool[]).map(key => {
         if (key === 'libraryBackup' && !local) return null;
         const Icon = tools[key];

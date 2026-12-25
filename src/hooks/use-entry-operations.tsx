@@ -1,3 +1,4 @@
+import { LocalStorageBackend } from '@/repositories/local-storage-backend';
 import { useCallback } from 'react';
 import { useStorage } from '@/repositories/storage-provider';
 import { generateEntryId, createEntryDocument, triggerEntryAnalysis, changeEntryDate } from '@/app/handlers/journal-handlers';
@@ -82,7 +83,9 @@ export function useEntryOperations({
       });
 
       updateEntryState(entryId, initialContent, initialTitle);
-      triggerEntryAnalysis({ content: initialContent, entryId, backend, analyze });
+      if (!(backend instanceof LocalStorageBackend)) {
+        triggerEntryAnalysis({ content: initialContent, entryId, backend, analyze });
+      }
     } catch (error) {
       console.error('setDoc error:', error);
       const errorMessage = error instanceof Error ? error.message : 'Error creating entry';

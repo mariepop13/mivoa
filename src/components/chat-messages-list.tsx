@@ -1,6 +1,8 @@
 'use client';
 
 import { useContext, useEffect, useRef } from 'react';
+import { OAuthConnectButton } from '@/components/oauth-connect-button';
+import { OPENROUTER_UNAUTHORIZED } from '@/ai/services/openrouter-client';
 import { ChatMessage } from '@/components/chat-message';
 import { ChatEmptyState } from '@/components/chat-empty-state';
 import { ChatTypingIndicator } from '@/components/chat-typing-indicator';
@@ -83,7 +85,7 @@ export function ChatMessagesList({
   useEffect(() => {
     atBottom.current = true;
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages, isTyping]);
+  }, [messages, isTyping, error]);
 
   return (
     <div ref={list} onScroll={({ currentTarget }) => {
@@ -99,9 +101,14 @@ export function ChatMessagesList({
             message={isRegenerating ? t('regeneratingResponse', 'Regenerating response...') : undefined}
           />
         )}
-        {error && (
-          <div className="bg-destructive/10 text-destructive rounded-lg px-4 py-3 text-sm">
-            {t('error')}: {error}
+        {error === OPENROUTER_UNAUTHORIZED ? (
+          <div className="space-y-3 rounded-lg border bg-background p-3 text-sm text-foreground">
+            <p role="alert">{t('openRouterUnauthorized')}</p>
+            <OAuthConnectButton />
+          </div>
+        ) : error && (
+          <div className="bg-destructive/10 text-foreground rounded-lg px-4 py-3 text-sm">
+            {t('error')} {error}
           </div>
         )}
       </div>

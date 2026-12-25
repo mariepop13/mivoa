@@ -58,25 +58,27 @@ export function EntriesList({
 
   return (
     <>
-      <div className="space-y-2">
-        {entries.map((entry) => (
-          <EntryListItem
-            key={entry.id}
-            entry={entry}
-            selectedEntryId={selectedEntryId}
-            formatEntryTime={formatEntryTime}
-            t={t}
-            isSelectionMode={isSelectionMode ?? false}
-            selectedIds={selectedIds}
-            onEntrySelect={onEntrySelect}
-            onToggleSelection={onToggleSelection}
-            onDeleteDraft={onDeleteDraft}
-            isDeleting={isDeleting}
-            deletedDraftIds={deletedDraftIds}
-            draftToDelete={draftToDelete}
-            onDeleteClick={handleDeleteClick}
-          />
-        ))}
+      <div className="min-w-0 w-full [container-type:inline-size]">
+        <div className="grid min-w-0 grid-cols-1 gap-3 [@container(min-width:640px)]:grid-cols-2">
+          {entries.map((entry) => (
+            <EntryListItem
+              key={entry.id}
+              entry={entry}
+              selectedEntryId={selectedEntryId}
+              formatEntryTime={formatEntryTime}
+              t={t}
+              isSelectionMode={isSelectionMode ?? false}
+              selectedIds={selectedIds}
+              onEntrySelect={onEntrySelect}
+              onToggleSelection={onToggleSelection}
+              onDeleteDraft={onDeleteDraft}
+              isDeleting={isDeleting}
+              deletedDraftIds={deletedDraftIds}
+              draftToDelete={draftToDelete}
+              onDeleteClick={handleDeleteClick}
+            />
+          ))}
+        </div>
       </div>
       {draftToDelete && (
         <DraftDeleteDialog

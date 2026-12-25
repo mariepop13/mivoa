@@ -14,11 +14,19 @@ import { saveConversationDraft } from '@/app/handlers/journal-handlers';
 import { convertTimestampToDate } from '@/utils/journal-utils';
 import { ChatMessagesList } from '@/components/chat-messages-list';
 import { ChatInputForm } from '@/components/chat-input-form';
+import { MemoryDialog } from './memory-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import type { ChatMessage, ThreadSource } from '@/ai/types/chat';
 
-function ThreadSession(): React.JSX.Element {
+interface ThreadOptions {
+  onContinue?: (content: string, sources: ThreadSource[]) => Promise<void>;
+  manual?: boolean;
+  busy?: boolean;
+  entryId?: string | null;
+}
+
+function ThreadSession({ onContinue, busy, entryId }: ThreadOptions): React.JSX.Element {
   const { backend, user } = useStorage();
   const entries = useThreadEntries();
   const { language } = useContext(LanguageContext);
@@ -98,8 +106,8 @@ function ThreadSession(): React.JSX.Element {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{lang === 'fr'
-        ? 'Choisis 1 à 3 entrées ou Échos. Seuls les passages affichés (600 caractères par source, 4096 au total) seront envoyés après confirmation. Le chat quotidien reste disponible.'
-        : 'Choose 1 to 3 entries or Echoes. Only the displayed passages (600 characters per source, 4096 total) will be sent after confirmation. Your daily chat remains available.'}</p>
+        ? 'Choisis 1 à 3 entrées ou Échos. Vérifie les extraits avant de les envoyer (600 caractères par source).'
+        : 'Choose 1 to 3 entries or Echoes. Review the excerpts before sending (600 characters per source).'}</p>
       <div className="max-h-48 overflow-y-auto space-y-2">
         {entries.map((entry) => (
           <label key={entry.id} className="flex items-center gap-2 text-sm">
@@ -114,7 +122,20 @@ function ThreadSession(): React.JSX.Element {
         <p className="text-sm">{lang === 'fr' ? 'Modèle choisi' : 'Selected model'}: {selectedModel}</p>
         <pre className="whitespace-pre-wrap break-words text-sm max-h-64 overflow-y-auto border rounded p-3">{preview.content}</pre>
         {!validPreview && <p role="alert">{lang === 'fr' ? 'Une source a changé. Prévisualise à nouveau.' : 'A source changed. Preview again.'}</p>}
-        <Button className="h-auto max-w-full whitespace-normal" onClick={sendPreview} disabled={!validPreview || !user || !apiKey}>{lang === 'fr' ? 'Envoyer et reprendre ce fil' : 'Send and resume this thread'}</Button>
+        {onContinue && <>
+          <p className="text-sm">{lang === 'fr'
+            ? "Continuer envoie aussi les messages du chat ouvert à OpenRouter. Un nouveau chat envoie seulement les extraits."
+            : "Continuing also sends the open chat history to OpenRouter. A new chat sends only the excerpts."}</p>
+          {entryId && ids.includes(entryId) ? (
+            <p role="alert">{lang === 'fr' ? 'Retire le résumé du chat ouvert pour continuer ici.' : 'Unselect this chat summary to continue here.'}</p>
+          ) : (
+            <Button className="h-auto w-full whitespace-normal" disabled={busy || !validPreview || !user || !apiKey}
+              onClick={() => void onContinue(preview.content, preview.sources)}>
+              {lang === 'fr' ? 'Continuer dans ce chat' : 'Continue in this chat'}
+            </Button>
+          )}
+        </>}
+        <Button variant="outline" className="h-auto w-full whitespace-normal" onClick={sendPreview} disabled={!validPreview || !user || !apiKey}>{lang === 'fr' ? 'Envoyer dans un nouveau chat' : 'Send in a new chat'}</Button>
       </>}
       {!apiKey && <p role="alert">{lang === 'fr' ? 'Configure ta clé API dans les paramètres pour envoyer.' : 'Configure your API key in settings to send.'}</p>}
       {error && <p role="alert">{error}</p>}
@@ -122,19 +143,24 @@ function ThreadSession(): React.JSX.Element {
   );
 }
 
-export function ResumeThread(): React.JSX.Element {
+export function ResumeThread({ onContinue, busy, entryId, manual }: ThreadOptions = {}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const { language } = useContext(LanguageContext);
   const { user } = useStorage();
   const title = language === 'fr' ? 'Reprendre un fil' : 'Resume a thread';
   return (
-    <div className="border-b px-4 py-2">
-      <Button variant="outline" onClick={() => setOpen(true)}>{title}</Button>
+    <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5">
+      <MemoryDialog manual={manual} />
+      <Button variant="ghost" className="h-9 px-2 text-xs" disabled={busy} onClick={() => setOpen(true)}>{title}</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] [@media(max-height:500px)]:max-h-[96dvh] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-3">
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="[@media(max-height:500px)]:sr-only">{language === 'fr' ? 'Un nouveau chat à partir de sources choisies.' : 'A new chat from selected sources.'}</DialogDescription>
-          {open && <ThreadSession key={user?.uid || 'signed-out'} />}
+          <DialogDescription className="[@media(max-height:500px)]:sr-only">{language === 'fr' ? 'Ajoute des extraits au chat ouvert ou démarre un nouveau chat.' : 'Add excerpts to this chat or start a new one.'}</DialogDescription>
+          {open && <ThreadSession key={user?.uid || 'signed-out'} busy={busy} entryId={entryId}
+            onContinue={onContinue && ((content, sources) => {
+              setOpen(false);
+              return onContinue(content, sources);
+            })} />}
           <Button variant="ghost" onClick={() => setOpen(false)}>{language === 'fr' ? 'Fermer / Annuler' : 'Close / Cancel'}</Button>
         </DialogContent>
       </Dialog>

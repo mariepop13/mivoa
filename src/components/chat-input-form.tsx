@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext, useEffect } from 'react';
+import { QuestionContext } from './question-context';
 import { Button } from '@/components/ui/button';
 import { Send, Sparkles } from 'lucide-react';
 import { useTranslation } from '@/hooks/use-translation';
@@ -25,6 +27,13 @@ export function ChatInputForm({
     onSend,
     isTyping,
   });
+
+  const { question, setQuestion } = useContext(QuestionContext);
+  useEffect(() => {
+    if (!question) return;
+    setInputValue(inputValue ? inputValue + '\n' + question : question);
+    setQuestion('');
+  }, [question, setQuestion, inputValue, setInputValue]);
 
   return (
     <div className="border-t border-border/60 bg-card/50 backdrop-blur-sm px-2 sm:px-6 py-2 sm:py-5 [@media(max-height:500px)]:!py-1">

@@ -19,16 +19,17 @@ interface UseSummaryOperationsParams {
 
 interface UseSummaryOperationsResult {
   handleSummarizeConversation: (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
     draftId?: string | null
   ) => Promise<void>;
 }
 
 function convertToChatMessages(
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>
 ): ChatMessage[] {
   return conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
     ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: msg.timestamp,
@@ -46,7 +47,7 @@ async function performSummarization({
   analyze,
   updateEntryState,
 }: {
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>;
+  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>;
   draftId?: string | null;
   dateKey: string;
   apiKey: string;
@@ -86,7 +87,7 @@ export function useSummaryOperations({
   const { analyze } = useEntryAnalysis();
 
   const handleSummarizeConversation = useCallback(async (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
     draftId?: string | null
   ) => {
     if (!apiKey || !backend) {

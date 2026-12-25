@@ -38,7 +38,7 @@ describe('thread selection and explicit send', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(mocks.sendMessage).not.toHaveBeenCalled();
     const preview = document.querySelector('pre')!.textContent;
-    fireEvent.click(screen.getByRole('button', { name: 'Send and resume this thread' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send in a new chat' }));
     expect(mocks.sendMessage).toHaveBeenCalledWith(preview, [expect.objectContaining({ id: 'synthetic-1', passage: 'Synthetic passage 1' })]);
   });
   it('removes the old preview after unselecting a source', () => {
@@ -46,7 +46,7 @@ describe('thread selection and explicit send', () => {
     fireEvent.click(screen.getAllByRole('checkbox')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     fireEvent.click(screen.getAllByRole('checkbox')[0]);
-    expect(screen.queryByRole('button', { name: 'Send and resume this thread' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send in a new chat' })).toBeNull();
     expect(mocks.sendMessage).not.toHaveBeenCalled();
   });
 });

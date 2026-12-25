@@ -3,19 +3,15 @@ import type { useJournalEntries } from './use-journal-entries';
 
 interface UseJournalHandlersParams {
   journalEntries: ReturnType<typeof useJournalEntries>;
-  setIsSidebarOpen: (open: boolean) => void;
 }
 
 interface UseJournalHandlersResult {
   handleContentChange: (newContent: string) => void;
   handleSave: () => Promise<void>;
-  handleEntrySelect: (entryId: string) => void;
-  handleNewEntry: () => void;
 }
 
 export function useJournalHandlers({
   journalEntries,
-  setIsSidebarOpen,
 }: UseJournalHandlersParams): UseJournalHandlersResult {
   const handleContentChange = useCallback(
     (newContent: string) => {
@@ -38,24 +34,5 @@ export function useJournalHandlers({
     }
   }, [journalEntries]);
 
-  const handleEntrySelect = useCallback(
-    (entryId: string) => {
-      journalEntries.setSelectedEntryId(entryId);
-      setIsSidebarOpen(false);
-    },
-    [journalEntries, setIsSidebarOpen]
-  );
-
-  const handleNewEntry = useCallback(() => {
-    journalEntries.setSelectedEntryId(null);
-    setIsSidebarOpen(false);
-  }, [journalEntries, setIsSidebarOpen]);
-
-  return {
-    handleContentChange,
-    handleSave,
-    handleEntrySelect,
-    handleNewEntry,
-  };
+  return { handleContentChange, handleSave };
 }
-

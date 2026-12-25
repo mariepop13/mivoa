@@ -19,6 +19,7 @@ const MIN_MESSAGES_FOR_SUMMARY = 2;
 interface ConversationMessage {
   role: 'user' | 'assistant';
   content: string;
+  memoryRefs?: import('@/ai/types/chat').MemoryRef[];
   threadSources?: import('@/ai/types/chat').ThreadSource[];
   timestamp: Date;
 }
@@ -118,6 +119,7 @@ function JournalChatComponent({
     if (!onSummarize) return;
     const conversationHistory = messages.map((msg) => ({
       role: msg.role,
+      ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
       ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
       content: msg.content,
       timestamp: convertTimestamp(msg.timestamp),
@@ -135,7 +137,13 @@ function JournalChatComponent({
 
   return (
     <div className="flex flex-col h-full min-h-0 flex-1">
-      <ResumeThread />
+      <ResumeThread
+        key={currentDraftId || dateKey}
+        manual={messages.some(message => message.threadSources?.length)}
+        onContinue={sendMessage}
+        busy={isTyping || isLoadingSummary || (hasUserMessages && !draftId && !error)}
+        entryId={initialDraft?.entryId}
+      />
       {isDraftActive && onDraftDelete && (
         <div className="border-b border-border/60 bg-card/50 backdrop-blur-sm px-4 sm:px-6 py-3 flex items-center justify-end">
           <DraftDeleteButton

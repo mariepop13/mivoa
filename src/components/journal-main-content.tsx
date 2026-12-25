@@ -1,6 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
+import { JournalGrowth, type GrowthView } from './journal-growth';
+import { QuestionContext } from './question-context';
+import { useMemo, useState } from 'react';
+import { EntriesPage, type EntriesPageProps } from './entries-page';
+import { JournalHeader } from './journal-header';
 import { JournalEntry } from '@/components/journal-entry';
 import { JournalChat } from '@/components/journal-chat';
 import { JournalBottomBar } from '@/components/journal-bottom-bar';
@@ -16,6 +20,7 @@ function mapConversationHistory(
   conversationHistory: Array<{
     role: 'user' | 'assistant';
     content: string;
+    memoryRefs?: import('@/ai/types/chat').MemoryRef[];
     threadSources?: import('@/ai/types/chat').ThreadSource[];
     timestamp: { toDate(): Date } | Date | string;
   }> | undefined
@@ -25,6 +30,7 @@ function mapConversationHistory(
   }
   return conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
     ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: convertTimestampToDate(msg.timestamp),
@@ -59,20 +65,22 @@ export interface SaveState {
 
 export interface ConversationState {
   isGeneratingSummary: boolean;
-  onSummarize: (conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>, draftId?: string | null) => Promise<void>;
-  handleSaveDraft: (messages: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; threadSources?: import('@/ai/types/chat').ThreadSource[] }>, draftId: string | null, entryId?: string | null) => Promise<string | null>;
+  onSummarize: (conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>, draftId?: string | null) => Promise<void>;
+  handleSaveDraft: (messages: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>, draftId: string | null, entryId?: string | null) => Promise<string | null>;
   handleDeleteDraft: (draftId: string) => Promise<void>;
   conversationEntryForDate: (JournalEntryData & { id: string }) | null;
 }
 
 interface JournalMainContentProps {
-  threadRequest?: { id: string } | null;
+  threadRequest?: { id: string; mode?: 'chat' | 'summary' } | null;
   entry: EntryState;
   actions: EntryActions;
   save: SaveState;
   conversation: ConversationState;
   dateKey: string;
-  onSidebarToggle: () => void;
+  onNew: EntriesPageProps['onNew'];
+  onTemplate: EntriesPageProps['onTemplate'];
+  onOpenThread: (id: string) => void;
 }
 
 interface InitialConversation {
@@ -110,6 +118,7 @@ function createDraftSaveWrapper(
   return async (messages: ChatMessage[], draftId: string | null): Promise<string | null> => {
     const conversationHistory = messages.map((msg) => ({
       role: msg.role,
+      ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
       ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
       content: msg.content,
       timestamp: convertTimestampToDate(msg.timestamp),
@@ -238,7 +247,7 @@ export function JournalMainContent({
   save,
   conversation,
   dateKey,
-  onSidebarToggle,
+  onNew, onTemplate, onOpenThread,
   threadRequest,
 }: JournalMainContentProps): React.JSX.Element {
   const {
@@ -282,6 +291,28 @@ export function JournalMainContent({
     selectedEntry,
   });
 
+  const [entriesOpen, setEntriesOpen] = useState(false);
+  function canLeave() {
+    return content === (selectedEntryData?.content ?? '') || window.confirm(document.documentElement.lang === 'fr'
+      ? 'Continuer et perdre les modifications non enregistrées ?'
+      : 'Continue and discard unsaved changes?');
+  }
+  function openNote(note: Parameters<EntriesPageProps['onOpen']>[0], thread = false) {
+    if (note.id !== selectedEntryId) {
+      if (!canLeave()) return;
+      onNavigateToEntry?.(note);
+    }
+    if (thread) onOpenThread(note.id);
+    show(thread || note.isDraft ? 'chat' : 'summary');
+  }
+  const [growth, setGrowth] = useState<GrowthView | null>(null);
+  const [question, setQuestion] = useState('');
+  const local = process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local';
+  function show(mode: 'chat' | 'summary') {
+    setEntriesOpen(false);
+    setGrowth(null);
+    setViewMode(mode);
+  }
   const entryKind = selectedEntry ? getEntryKind(selectedEntry) : undefined;
   const initialConversation = useMemo(
     () => getInitialConversation(isDraftSelected, isConversationEntrySelected, selectedEntry),
@@ -294,9 +325,22 @@ export function JournalMainContent({
 
   return (
     <div className="min-w-0 min-h-0 flex-1 flex flex-col bg-background">
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <JournalHeader />
+      {entriesOpen && <div className="min-h-0 flex-1 overflow-y-auto">
+        <EntriesPage selectedDate={selectedDate} selectedEntryId={selectedEntryId}
+          isSaving={isSaving} handleDeleteDraft={handleDeleteDraft} onOpen={openNote}
+          onNew={date => { if (canLeave()) { onNew(date); show('summary'); } }}
+          onTemplate={(template, date) => { if (canLeave()) { onTemplate(template, date); show('chat'); } }} />
+      </div>}
+      {growth && <div key={growth} className="min-h-0 flex-1 overflow-y-auto">
+        <JournalGrowth view={growth} selectedId={selectedEntryId}
+          open={note => openNote(note)}
+          ask={text => { setQuestion(text); show('chat'); }} />
+      </div>}
+      <QuestionContext.Provider value={{ question, setQuestion }}>
+      <div className="flex-1 min-h-0 overflow-y-auto" hidden={!!growth || entriesOpen}>
         <div className={cn("max-w-5xl mx-auto p-2 sm:p-5 lg:p-8 w-full",
-          shouldShowChat && "flex h-full min-h-[18rem] flex-col")}>
+          shouldShowChat && "flex h-full min-h-0 flex-col")}>
           {shouldShowTabs && (
             <div className="mb-4 sm:mb-5 lg:mb-6 flex items-center justify-center">
               <JournalViewTabs
@@ -356,9 +400,13 @@ export function JournalMainContent({
           </div>
         </div>
       </div>
+      </QuestionContext.Provider>
       <JournalBottomBar
-        onViewModeChange={setViewMode}
-        onSidebarToggle={onSidebarToggle}
+        growth={growth}
+        onGrowth={local ? view => { setEntriesOpen(false); setGrowth(view); } : undefined}
+        onViewModeChange={show}
+        entriesOpen={entriesOpen}
+        onEntries={() => { setGrowth(null); setEntriesOpen(true); }}
         shouldShowChat={shouldShowChat}
       />
     </div>

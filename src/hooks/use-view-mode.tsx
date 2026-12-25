@@ -3,7 +3,7 @@ import type { JournalEntryData } from './use-journal-entries';
 import { getEntryKind } from '@/utils/entry-kind';
 
 interface UseViewModeParams {
-  threadRequest?: { id: string } | null;
+  threadRequest?: { id: string; mode?: 'chat' | 'summary' } | null;
   selectedEntryId: string | null;
   selectedEntry: (JournalEntryData & { id: string }) | undefined;
 }
@@ -51,10 +51,12 @@ export function useViewMode({ selectedEntryId, selectedEntry, threadRequest }: U
   }, [selectedEntryId]);
 
   useEffect(() => {
-    if (threadRequest) startTransition(() => setViewMode('chat'));
+    if (threadRequest) startTransition(() => setViewMode(threadRequest.mode ?? 'chat'));
   }, [threadRequest]);
 
-  const shouldShowChat = !selectedEntryId || isDraftSelected || (isConversationEntrySelected && viewMode === 'chat');
+  const shouldShowChat = process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local'
+    ? isDraftSelected || viewMode === 'chat'
+    : !selectedEntryId || isDraftSelected || (isConversationEntrySelected && viewMode === 'chat');
 
   return {
     viewMode,

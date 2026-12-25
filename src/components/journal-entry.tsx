@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, memo } from 'react';
+import { JournalGuide } from './journal-guide';
 import { JournalEntryStatus } from '@/components/journal-entry-status';
 import { JournalEntryActions } from '@/components/journal-entry-actions';
 import { EntryDateHeader } from '@/components/entry-date-header';
@@ -80,6 +81,9 @@ function JournalEntryComponent({
         recentEntries={recentEntries}
         onContentChange={handleContentChange}
       />
+      {process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local' && localContent.trim() && (
+        <JournalGuide content={localContent} onChange={handleContentChange} entryId={entryId ?? null} />
+      )}
       <EntryDetections
         places={places}
         characters={characters}
