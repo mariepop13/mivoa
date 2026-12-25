@@ -86,7 +86,11 @@ for (const [width, height] of [[344, 800], [820, 800], [475, 638], [932, 553], [
   });
 }
 
-test('finds a unique project across three dates without a shared query keyword', async ({ page, baseURL }) => {
+for (const question of [
+  'Est-ce que j’ai fait des progrès dans mes projets personnels ?',
+  'Est-ce que j’avance dans mes projets créatifs même quand j’ai peu de temps ?',
+  'Est-ce que je progresse dans mon aquarelle du phare ?',
+]) test(`recalls the painting project for ${question}`, async ({ page, baseURL }) => {
   const requests: string[] = [];
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -104,6 +108,7 @@ test('finds a unique project across three dates without a shared query keyword',
       "J'ai décidé de peindre quinze minutes après le déjeuner. J'ai laissé mes pinceaux sur la table pour pouvoir commencer sans tout préparer.",
       "J'ai enfin peint le ciel autour du phare en quinze minutes. J'aimerais recommencer demain avec les reflets sur l'eau.",
       "Un pique-nique dans la forêt.",
+      "J’ai enfin réparé le phare de mon vélo pour rentrer le soir.",
     ];
     localStorage.setItem('mivoa:local:entries:v1', JSON.stringify(Object.fromEntries(notes.map((content, i) => {
       const date = '2026-03-0' + (i + 1);
@@ -111,13 +116,14 @@ test('finds a unique project across three dates without a shared query keyword',
     }))));
   });
   await page.goto('/');
-  await page.getByRole('textbox').fill("Est-ce que j'ai fait des progrès dans mes projets personnels ?");
+  await page.getByRole('textbox').fill(question);
   await page.getByRole('button', { name: 'Envoyer' }).click();
   await page.getByRole('button', { name: 'Souvenirs utilisés (3)' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('blockquote').filter({ hasText: /reprendre la peinture/ })).toBeVisible();
+  const openingExcerpt = question.includes('aquarelle') ? /peindre le vieux phare/ : /reprendre la peinture/;
+  await expect(dialog.locator('blockquote').filter({ hasText: openingExcerpt })).toBeVisible();
   await expect(dialog.locator('blockquote').filter({ hasText: /décidé de peindre/ })).toBeVisible();
   await expect(dialog.locator('blockquote').filter({ hasText: /enfin peint/ })).toBeVisible();
   expect(requests).toHaveLength(1);
-  expect(requests[0]).not.toMatch(/forêt|reflets/);
+  expect(requests[0]).not.toMatch(/forêt|reflets|vélo/);
 });

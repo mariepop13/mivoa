@@ -62,6 +62,36 @@ describe('local journal threads', () => {
     expect(expandProgress([], [...project, meal], 'Mes progrès en musique ?', [])).toEqual([]);
   });
 
+  const lighthouse = [
+    make('1', 'Je veux reprendre la peinture à l’aquarelle. Mon idée est de peindre le vieux phare.'),
+    make('2', 'J’ai décidé de peindre quinze minutes après le déjeuner.'),
+    make('3', 'J’ai enfin peint le ciel autour du phare.'),
+  ];
+  const bike = make('4', 'J’ai enfin réparé le phare de mon vélo.', { title: 'Phare de vélo' });
+  const creativeQuestion = 'Est-ce que j’avance dans mes projets créatifs même quand j’ai peu de temps ?';
+  const namedQuestion = 'Est-ce que je progresse dans mon aquarelle du phare ?';
+
+  it.each([creativeQuestion, namedQuestion])('finds the same three grounded sources for %s', query => {
+    const entries = [...lighthouse, bike, meal];
+    const result = expandProgress(searchMemory(entries, query), entries, query, []);
+    expect(result.map(hit => hit.entry)).toEqual(lighthouse);
+    for (const hit of result) expect(hit.entry.content).toContain(hit.passage);
+    expect(result[1].passage).toContain('quinze minutes');
+  });
+
+  it('does not join different activities on one ambiguous noun', () => {
+    const titled = lighthouse.map(note => ({ ...note, title: 'Aquarelle du phare' }));
+    expect(buildThreads([...titled, bike])).toEqual([titled]);
+    expect(expandProgress(searchMemory([bike], namedQuestion), [bike], namedQuestion, [])).toEqual([]);
+  });
+
+  it('does not guess between two creative projects or reconstruct an excluded milestone', () => {
+    const other = [make('5', 'Je veux écrire un roman.'), make('6', 'J’ai décidé d’écrire deux pages.'),
+      make('7', 'J’ai enfin écrit le premier chapitre.')];
+    expect(expandProgress([], [...lighthouse, ...other], creativeQuestion, [])).toEqual([]);
+    expect(expandProgress([], [lighthouse[0], lighthouse[2], bike], creativeQuestion, [])).toEqual([]);
+  });
+
   it('does not fall back to unrelated notes, stale hits or absent topics', () => {
     const hits = searchMemory(art, changes);
     expect(expandProgress(hits, [meal], changes, [])).toEqual([]);

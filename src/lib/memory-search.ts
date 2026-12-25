@@ -25,6 +25,9 @@ const stopWords = new Set((
 // Small, explicit families avoid substring matches (e.g. "art" in "depart").
 const families = [
   'peinture peindre peint peins peignais peignant peintre aquarelle pinceau pinceaux paint painted painting painter watercolor watercolour',
+  'velo bicyclette cyclisme bicycle bike cycling',
+  'dessin dessiner dessinait sketch sketching drawing draw',
+  'musique music musicien musicienne',
   'course courir courais couru jogging running runner',
   'jardin jardinage jardiner garden gardening',
   'ecriture ecrire ecris ecrit ecrivais writing write wrote written',
@@ -38,6 +41,20 @@ const forms = new Map(families.flatMap(group => {
   const words = group.split(' ');
   return words.map(word => [word, words[0]] as const);
 }));
+
+const activityTopics = new Set(['peinture', 'dessin', 'musique', 'ecriture', 'velo', 'course',
+  'jardin', 'lecture', 'sommeil', 'travail', 'voyage']);
+export const creativeTopics: ReadonlySet<string> = new Set(['peinture', 'dessin', 'musique', 'ecriture']);
+
+export function distinctActivities(first: ReadonlySet<string>, second: ReadonlySet<string>): boolean {
+  const activities = [...first].filter(word => activityTopics.has(word));
+  return activities.length > 0 && [...second].some(word => activityTopics.has(word))
+    && !activities.some(word => second.has(word));
+}
+
+export function specificActivities(words: string[]): string[] {
+  return words.filter(word => activityTopics.has(word));
+}
 
 function term(word: string): string {
   const folded = word.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');

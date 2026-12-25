@@ -28,6 +28,14 @@ describe('local memory echoes', () => {
     expect(memoryEchoes(hits, 'fr')).toContain('2025-03-01 et 2025-03-03');
   });
 
+  it('connects painting activities without conflating a bicycle light', () => {
+    const first = hit('01', 'Mon aquarelle représente un grand phare.');
+    const attempt = hit('02', 'Je décide de peindre après le dîner.');
+    const bike = hit('03', 'Je répare aussi le grand phare de mon vélo.');
+    expect(memoryEchoes([first, attempt], 'fr')).toContain('détail effectivement cité');
+    expect(memoryEchoes([first, bike], 'fr')).toBe('');
+  });
+
   it('prioritizes an explicit reverse link over mere word overlap', () => {
     const hits = [hit('01', 'Sketching the lighthouse'), hit('02', 'Visit the lighthouse'),
       hit('03', 'Started a tiny notebook', ['private-01'])];

@@ -1,6 +1,6 @@
 import type { Entry } from '@/repositories/types';
 import type { ConceptState } from './memory-index';
-import { searchMemory, terms, type MemoryHit } from './memory-search';
+import { creativeTopics, distinctActivities, searchMemory, specificActivities, terms, type MemoryHit } from './memory-search';
 import { timeWindow } from './memory-timeline';
 import { similarity } from './memory-vectors';
 
@@ -51,6 +51,7 @@ function relatedPart(a: Note, b: Note) {
 
 function sharedTopics(a: Note, b: Note): string[] {
   const shared = [...a.words].filter(word => b.words.has(word));
+  if (distinctActivities(a.words, b.words)) return [];
   const distinctive = shared.some(word => word.length >= 6 || a.tags.has(word) || b.tags.has(word));
   return shared.length > 1 || distinctive ? shared : [];
 }
@@ -76,18 +77,22 @@ function expandHit(anchor: Note, candidate: Note, subjects: string[], records: R
   const { entry } = candidate;
   const shared = sharedTopics(anchor, candidate);
   const relevant = subjects.filter(word => anchor.words.has(word) && candidate.words.has(word));
-  if (relevant.length) {
+  const activities = specificActivities(subjects);
+  const ambiguous = relevant.length === 1 && activities.length > 0
+    && !activities.some(word => candidate.words.has(word));
+  if (relevant.length && !ambiguous) {
     const [hit] = searchMemory([entry], relevant.join(' '), records);
     if (hit) return hit;
   }
-  const part = relatedPart(anchor, candidate);
+  const part = ambiguous && distinctActivities(anchor.words, candidate.words)
+    ? undefined : relatedPart(anchor, candidate);
   if (part) return { entry, passage: entry.content.slice(part.start, part.start + part.length), score: 2 };
   if (!linked(anchor, candidate)) return undefined;
   const [match] = searchMemory([entry], shared.join(' '), records);
   return match ?? { entry, passage: entry.content.trim().slice(0, MAX_PASSAGE), score: 1 };
 }
 
-function projectMilestones(entries: Entry[], records: Records): MemoryHit[] {
+function projectMilestones(entries: Entry[], records: Records, creative: boolean): MemoryHit[] {
   const phases = [
     /\b(veux|souhaite|aimerais|objectif|envie|want|hope|goal|intend)\b/,
     /\b(decide|prevu|planifie|organise|programme|decided|planned|scheduled)\b/,
@@ -95,6 +100,7 @@ function projectMilestones(entries: Entry[], records: Records): MemoryHit[] {
   ];
   const projects: MemoryHit[][] = [];
   for (const group of buildThreads(entries, records)) {
+    if (creative && !group.every(entry => [...terms(entry.content)].some(word => creativeTopics.has(word)))) continue;
     const steps: MemoryHit[] = [];
     for (const entry of group) {
       if (entry.date === steps.at(-1)?.entry.date) continue;
@@ -118,16 +124,20 @@ function milestones(matches: MemoryHit[], seed: MemoryHit): MemoryHit[] {
 
 export function expandProgress(hits: MemoryHit[], entries: Entry[], query: string, records: Records): MemoryHit[] {
   if (![...terms(query)].some(word => progress.test(word)) || timeWindow(query)) return hits.slice(0, 3);
-  const subjects = topics(query);
+  const broadCreative = new Set(['creatif', 'creative', 'creativite', 'creativity', 'artistic', 'artistique']);
+  const queryTopics = topics(query);
+  const creative = queryTopics.some(topic => broadCreative.has(topic));
+  const subjects = queryTopics.filter(topic => !broadCreative.has(topic));
+  const activities = specificActivities(subjects);
   if (!subjects.length) {
-    const project = projectMilestones(entries, records);
+    const project = projectMilestones(entries, records, creative);
     if (project.length) return project;
   }
   const notes = describeEntries(entries, records);
   const byId = new Map(notes.map(note => [note.entry.id, note]));
   const seed = hits.find(hit => {
     const note = byId.get(hit.entry.id);
-    return note && note.entry.updatedAt === hit.entry.updatedAt && subjects.some(word => note.words.has(word))
+    return note && note.entry.updatedAt === hit.entry.updatedAt && (activities.length ? activities : subjects).some(word => note.words.has(word))
       && note.entry.content.includes(hit.passage);
   });
   if (!seed) {
