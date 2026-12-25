@@ -18,7 +18,7 @@ const message = z.object({
 const record = z.object({
   id, date, content: z.string(), title: z.string().optional(), createdAt: instant, updatedAt: instant,
   moods: strings, themes: strings, characters: strings, places: strings, keyTakeaways: strings,
-  moodEmojis: z.record(z.string()).optional(), themeEmojis: z.record(z.string()).optional(),
+  moodEmojis: z.record(z.string(), z.string()).optional(), themeEmojis: z.record(z.string(), z.string()).optional(),
   subjectEmoji: z.string().optional(), aiProcessedAt: instant.optional(), linkedEntryIds: z.array(id).optional(),
   isDraft: z.boolean().optional(), conversationMode: z.boolean().optional(),
   conversationHistory: z.array(message).optional(), summaryGeneratedAt: instant.optional(),

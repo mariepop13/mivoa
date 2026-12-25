@@ -89,6 +89,38 @@ test('restores threads with their references without overwriting newer text or e
   expect(restored.thread.linkedEntryIds).toEqual(['original']);
 });
 
+test('restores a legacy archive with emoji maps and leaves storage intact on cancel or error', async ({ page }) => {
+  await button(page, 'Entrées').click();
+  await button(page, 'Sauvegarde locale').click();
+  const input = page.getByRole('dialog').locator('input[type=file]');
+  const legacy = {
+    format: 'mivoa-local-v1', savedAt: stamp,
+    entries: [{ ...entry, id: 'legacy', date: '2025-01-01', moodEmojis: { Joie: '😊' },
+      themeEmojis: { Voyage: '🧳' } }],
+  };
+  const snapshot = () => page.evaluate(key => localStorage.getItem(key), key);
+  const before = await snapshot();
+  const upload = (data: unknown) => input.setInputFiles({
+    name: 'journal.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await upload(legacy);
+  await expect(page.getByText('Entrées à ajouter · 1')).toBeVisible();
+  await button(page, 'Annuler').click();
+  expect(await snapshot()).toBe(before);
+
+  await upload({ ...legacy, entries: [...legacy.entries, {
+    ...legacy.entries[0], id: 'invalid', moodEmojis: { Joie: 1 },
+  }] });
+  await expect(page.getByRole('status').filter({ hasText: 'Fichier invalide' })).toBeVisible();
+  expect(await snapshot()).toBe(before);
+
+  await upload(legacy);
+  await button(page, 'Ajouter les entrées manquantes').click();
+  const restored = JSON.parse((await snapshot())!);
+  expect(restored.legacy).toEqual(legacy.entries[0]);
+  expect(restored.original).toEqual(JSON.parse(before!).original);
+});
+
 for (const width of [390, 820]) {
   test(`opens the journal tools at ${width}px without horizontal scrolling`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
