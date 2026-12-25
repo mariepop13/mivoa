@@ -8,7 +8,15 @@ export interface ThreadSource {
   passage: string;
 }
 
+export interface MemoryRef {
+  id: string;
+  updatedAt: string;
+  start: number;
+  length: number;
+}
+
 export interface ChatMessage {
+  memoryRefs?: MemoryRef[];
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date | Timestamp;

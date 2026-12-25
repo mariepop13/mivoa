@@ -11,7 +11,7 @@ const CHAT_TEMPERATURE = 0.8;
 
 const SYSTEM_PROMPT_EN = `You are a thoughtful and empathetic journaling assistant. Your role is to help users reflect on their thoughts and feelings through conversation. Ask open-ended questions that encourage deeper reflection. Be warm, supportive, and genuinely curious about the user's experiences. Keep responses conversational and natural.`;
 
-const SYSTEM_PROMPT_FR = `Tu es un assistant de journal intime attentionné et empathique. Ton rôle est d'aider les utilisateurs à réfléchir sur leurs pensées et émotions par la conversation. Pose des questions ouvertes qui encouragent une réflexion plus approfondie. Sois chaleureux, bienveillant et vraiment curieux des expériences de l'utilisateur. Garde les réponses conversationnelles et naturelles.`;
+const SYSTEM_PROMPT_FR = `Tu es un assistant de journal intime attentionné et empathique. Ton rôle est d'aider les utilisateurs à réfléchir sur leurs pensées et émotions par la conversation. Pose des questions ouvertes qui encouragent une réflexion plus approfondie. Sois chaleureux, bienveillant et vraiment curieux des expériences de l'utilisateur. Garde les réponses conversationnelles et naturelles. Réponds en français, même si des messages précédents ou des citations sont en anglais, sauf demande explicite de changement de langue.`;
 
 function buildConversationMessages(
   conversationHistory: ChatMessage[],
@@ -44,6 +44,7 @@ interface SendChatMessageOptions {
   apiKey: string;
   language: 'en' | 'fr';
   model?: string;
+  memoryContext?: string;
   recentEntries?: RecentEntry[];
   readSources?: (ids: string[]) => Promise<Entry[]>;
   threadSources?: ThreadSource[];
@@ -54,8 +55,9 @@ export async function sendChatMessage(options: SendChatMessageOptions): Promise<
   const sourceMessage: ChatMessage = { role: 'user', content: userMessage, timestamp: new Date(), ...(options.threadSources ? { threadSources: options.threadSources } : {}) };
   await validateThreadSources([...conversationHistory, sourceMessage], options.readSources);
   const hasSources = [...conversationHistory, sourceMessage].some((message) => message.threadSources?.length);
-  const messages = buildConversationMessages(conversationHistory, language, hasSources ? undefined : recentEntries);
-  messages.push({ role: 'user', content: userMessage });
+  const messages = buildConversationMessages(conversationHistory, language, hasSources || options.memoryContext ? undefined : recentEntries);
+  const content = !hasSources && options.memoryContext ? `${options.memoryContext}\n\n${userMessage}` : userMessage;
+  messages.push({ role: 'user', content });
 
   const response = await generateChatCompletion(messages, apiKey, {
     model,
@@ -79,6 +81,7 @@ interface RegenerateFromMessageOptions {
   apiKey: string;
   language: 'en' | 'fr';
   model?: string;
+  memoryContext?: string;
   recentEntries?: RecentEntry[];
   readSources?: (ids: string[]) => Promise<Entry[]>;
   threadSources?: ThreadSource[];
@@ -102,8 +105,10 @@ export async function regenerateFromMessage(
 
   await validateThreadSources(truncatedHistory, options.readSources);
   const hasSources = truncatedHistory.some((message) => message.threadSources?.length);
-  const messages = buildConversationMessages(truncatedHistory.slice(0, -1), language, hasSources ? undefined : recentEntries);
-  messages.push({ role: 'user', content: lastMessage.content });
+  const messages = buildConversationMessages(truncatedHistory.slice(0, -1), language, hasSources || options.memoryContext ? undefined : recentEntries);
+  const content = !hasSources && options.memoryContext
+    ? `${options.memoryContext}\n\n${lastMessage.content}` : lastMessage.content;
+  messages.push({ role: 'user', content });
 
   const response = await generateChatCompletion(messages, apiKey, {
     model,
