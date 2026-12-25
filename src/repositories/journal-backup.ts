@@ -9,6 +9,9 @@ const strings = z.array(z.string()).optional();
 const source = z.object({ id, updatedAt: instant, date, title: z.string(), passage: z.string() }).strict();
 const message = z.object({
   role: z.enum(['assistant', 'user']), content: z.string(), timestamp: instant,
+  memoryRefs: z.array(z.object({
+    id, updatedAt: instant, start: z.number().int().nonnegative(), length: z.number().int().min(1).max(320),
+  }).strict()).max(3).optional(),
   threadSources: z.array(source).min(1).max(3).optional(),
 }).strict();
 

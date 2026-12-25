@@ -1,4 +1,5 @@
-import { clearPendingOAuth } from '@/lib/openrouter-oauth';
+import { readIndex, storeIndex } from '@/lib/memory-index';
+import { invalidatePendingOAuth, syncOAuthLogout } from '@/lib/openrouter-oauth';
 import type { StorageBackend } from './storage-backend';
 import type { AppUser, Entry, EntryCreateData, EntryUpdateData, Settings, Unsubscribe } from './types';
 
@@ -65,7 +66,12 @@ function writeSettings(settings: Settings): void {
   if (!storage) return;
 
   try {
+    const previous = readSettings();
     storage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+    if (previous?.openRouterApiKey !== settings.openRouterApiKey) {
+      const state = readIndex();
+      if (state.batch) storeIndex({ ...state, automatic: false, batch: '' });
+    }
     window.dispatchEvent(new CustomEvent(SETTINGS_CHANGED_EVENT));
   } catch (error) {
     console.error(`Failed to write settings to localStorage (key: ${STORAGE_KEY_SETTINGS}):`, error);
@@ -81,6 +87,12 @@ function subscribeToLocalEvent(eventName: string, callback: () => void): Unsubsc
 }
 
 export class LocalStorageBackend implements StorageBackend {
+  memorySettings() { return readSettings(); }
+
+  memoryEntries(): Entry[] {
+    return Object.values(readEntries());
+  }
+
   restoreMissing(entries: Entry[]): number {
     const storage = getLocalStorage();
     if (!storage) throw new Error('Storage unavailable');
@@ -137,8 +149,8 @@ export class LocalStorageBackend implements StorageBackend {
     if (typeof window === 'undefined') return () => {};
     const unsubscribe = subscribeToLocalEvent(SETTINGS_CHANGED_EVENT, notify);
     const syncSettings = (event: StorageEvent) => {
+      syncOAuthLogout(event.key);
       if (event.key !== STORAGE_KEY_SETTINGS && event.key !== null) return;
-      if (!readSettings()?.openRouterApiKey) clearPendingOAuth();
       notify();
     };
     window.addEventListener('storage', syncSettings);
@@ -198,12 +210,16 @@ export class LocalStorageBackend implements StorageBackend {
   }
 
   async updateSettings(data: Partial<Settings>): Promise<void> {
+    if (Object.hasOwn(data, 'openRouterApiKey') && !data.openRouterApiKey && getLocalStorage()) {
+      invalidatePendingOAuth();
+    }
     writeSettings({ ...readSettings(), ...data });
   }
 
   async signOut(): Promise<void> {
     const storage = getLocalStorage();
     if (!storage) throw new Error('Storage unavailable');
+    invalidatePendingOAuth();
     const settings = readSettings();
     if (settings) {
       writeSettings({ ...settings, openRouterApiKey: undefined });

@@ -35,6 +35,6 @@ export function sourceTitles(entry: Entry): string[] {
 }
 
 export function listThreads(entries: Entry[]): Entry[] {
-  return entries.filter(entry => sourceTitles(entry).length > 0)
+  return entries.filter(entry => sourceTitles(entry).length > 0 || entry.conversationHistory?.some(msg => msg.memoryRefs?.length))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

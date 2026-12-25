@@ -1,5 +1,6 @@
 'use client';
 
+import { watchAnalysis } from '@/lib/memory-analysis';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { StorageBackend } from './storage-backend';
 import type { AppUser, Entry, Settings } from './types';
@@ -30,6 +31,7 @@ function readAuthStateSync(backend: StorageBackend): { user: AppUser | null; isL
 }
 
 export function StorageProvider({ backend, children }: StorageProviderProps): React.JSX.Element {
+  useEffect(() => watchAnalysis(backend), [backend]);
   const [authState, setAuthState] = useState(() => readAuthStateSync(backend));
   const { user, isLoading: isUserLoading } = authState;
 
