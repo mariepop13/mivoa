@@ -170,7 +170,8 @@ describe('openrouter-client', () => {
         text: vi.fn().mockResolvedValue('Unauthorized'),
       } as unknown as Response);
 
-      await expect(generateTextCompletion('prompt', 'api-key')).rejects.toThrow('OpenRouter API error: 401 Unauthorized');
+      await expect(generateTextCompletion('prompt', 'api-key')).rejects.toThrow('OpenRouter HTTP 401');
+      expect(fetch).toHaveBeenCalledTimes(1);
     });
   });
 

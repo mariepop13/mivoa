@@ -3,6 +3,8 @@ import { generatePKCEPair, type PKCEPair } from './pkce';
 const OPENROUTER_AUTH_BASE_URL = 'https://openrouter.ai';
 const STORAGE_KEY_PKCE = 'openrouter_oauth_pkce';
 const STORAGE_KEY_STATE = 'openrouter_oauth_state';
+const STORAGE_KEY_PENDING_GENERATION = 'openrouter_oauth_pending_generation';
+const STORAGE_KEY_LOGOUT_GENERATION = 'mivoa:openrouter:logout-generation';
 const STATE_BYTE_LENGTH = 16;
 
 export interface ExchangeResponse {
@@ -10,18 +12,39 @@ export interface ExchangeResponse {
   user_id: string | null;
 }
 
+export function clearPendingOAuth(): void {
+  sessionStorage.removeItem(STORAGE_KEY_PKCE);
+  sessionStorage.removeItem(STORAGE_KEY_STATE);
+  sessionStorage.removeItem(STORAGE_KEY_PENDING_GENERATION);
+}
+
+function readLogoutGeneration(): string {
+  return localStorage.getItem(STORAGE_KEY_LOGOUT_GENERATION) ?? '';
+}
+
+export function syncOAuthLogout(key: string | null): void {
+  if (key !== STORAGE_KEY_LOGOUT_GENERATION && key !== null) return;
+  // Ignore a delayed storage event if a new authorization has already started.
+  const pending = sessionStorage.getItem(STORAGE_KEY_PENDING_GENERATION);
+  if (pending === null || pending !== readLogoutGeneration()) clearPendingOAuth();
+}
+
+export function invalidatePendingOAuth(): void {
+  localStorage.setItem(STORAGE_KEY_LOGOUT_GENERATION, generateRandomState());
+  clearPendingOAuth();
+}
+
 export async function initiateOAuthFlow(callbackUrl: string): Promise<void> {
   if (typeof callbackUrl !== 'string' || callbackUrl.trim() === '') {
     throw new TypeError('callbackUrl must be a non-empty string');
   }
 
+  let url: URL;
   try {
-    new URL(callbackUrl);
+    url = new URL(callbackUrl);
   } catch {
     throw new TypeError(`Invalid callback URL: ${callbackUrl}`);
   }
-
-  const url = new URL(callbackUrl);
   const isLocalhost = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
   const isHttps = url.protocol === 'https:';
   const isHttpLocalhost = url.protocol === 'http:' && isLocalhost;
@@ -30,12 +53,15 @@ export async function initiateOAuthFlow(callbackUrl: string): Promise<void> {
     throw new TypeError('callbackUrl must be an HTTPS URL (or http://localhost for local development)');
   }
 
+  const generation = readLogoutGeneration();
   const pkce = await generatePKCEPair();
+  validateLogoutGeneration(generation);
   const state = generateRandomState();
 
   try {
     sessionStorage.setItem(STORAGE_KEY_PKCE, JSON.stringify(pkce));
     sessionStorage.setItem(STORAGE_KEY_STATE, state);
+    sessionStorage.setItem(STORAGE_KEY_PENDING_GENERATION, generation);
 
     const params = new URLSearchParams({
       callback_url: callbackUrl,
@@ -50,7 +76,6 @@ export async function initiateOAuthFlow(callbackUrl: string): Promise<void> {
     console.error('Failed to initiate OAuth flow:', {
       error,
       callbackUrl,
-      state,
       hasPkce: Boolean(pkce),
     });
     throw error;
@@ -64,8 +89,14 @@ function validateAuthCode(code: string): void {
 }
 
 function validateState(state: string | undefined, storedState: string | null): void {
-  if (state && storedState !== state) {
+  if (!state || !storedState || storedState !== state) {
     throw new Error('Invalid state parameter');
+  }
+}
+
+function validateLogoutGeneration(generation: string): void {
+  if (readLogoutGeneration() !== generation) {
+    throw new Error('OpenRouter authorization cancelled');
   }
 }
 
@@ -95,8 +126,7 @@ async function exchangeCodeWithAPI(code: string, pkce: PKCEPair): Promise<string
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to exchange auth code: ${response.status} ${errorText}`);
+    throw new Error(`Failed to exchange auth code: ${response.status}`);
   }
 
   const data: ExchangeResponse = await response.json();
@@ -105,29 +135,34 @@ async function exchangeCodeWithAPI(code: string, pkce: PKCEPair): Promise<string
 
 export async function exchangeAuthCodeForApiKey(
   code: string,
-  state?: string
+  state: string
 ): Promise<string> {
   validateAuthCode(code);
 
   const storedState = sessionStorage.getItem(STORAGE_KEY_STATE);
   const storedPKCE = sessionStorage.getItem(STORAGE_KEY_PKCE);
+  const generation = sessionStorage.getItem(STORAGE_KEY_PENDING_GENERATION) ?? '';
 
   validateState(state, storedState);
   const pkce = parseStoredPKCE(storedPKCE);
 
   try {
+    validateLogoutGeneration(generation);
     const apiKey = await exchangeCodeWithAPI(code, pkce);
-    
-    sessionStorage.removeItem(STORAGE_KEY_PKCE);
-    sessionStorage.removeItem(STORAGE_KEY_STATE);
-    
+    validateLogoutGeneration(generation);
+
+    if (sessionStorage.getItem(STORAGE_KEY_STATE) !== storedState ||
+        sessionStorage.getItem(STORAGE_KEY_PKCE) !== storedPKCE) {
+      throw new Error('OpenRouter authorization cancelled');
+    }
+    clearPendingOAuth();
+
     return apiKey;
   } catch (error) {
-    console.error('Failed to exchange auth code:', {
-      error,
-      code: `${code.substring(0, 10)}...`,
-      hasState: Boolean(state),
-    });
+    if (sessionStorage.getItem(STORAGE_KEY_STATE) === storedState &&
+        sessionStorage.getItem(STORAGE_KEY_PKCE) === storedPKCE) {
+      clearPendingOAuth();
+    }
     throw error;
   }
 }
@@ -137,4 +172,3 @@ function generateRandomState(): string {
   crypto.getRandomValues(array);
   return Array.from(array, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
-

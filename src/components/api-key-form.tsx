@@ -34,7 +34,7 @@ export function ApiKeyForm({ onSubmit }: ApiKeyFormProps): React.JSX.Element {
             onChange={(e) => setLocalApiKey(e.target.value)}
             required
             disabled={isVerifying}
-            className="flex-1 h-9 rounded-md border border-input bg-background px-3 py-1 text-sm 
+            className="min-w-0 flex-1 h-11 rounded-md border border-input bg-background px-3 py-1 text-sm
               shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm 
               file:font-medium placeholder:text-muted-foreground focus-visible:outline-none 
               focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed 

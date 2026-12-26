@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   initiateOAuthFlow,
+  invalidatePendingOAuth,
   exchangeAuthCodeForApiKey,
 } from '../openrouter-oauth';
 import { generatePKCEPair } from '../pkce';
@@ -28,7 +29,9 @@ const mockWindowLocation = {
 // eslint-disable-next-line max-lines-per-function
 describe('openrouter-oauth', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    localStorage.clear();
+    mockWindowLocation.href = '';
     Object.defineProperty(window, 'sessionStorage', {
       value: mockSessionStorage,
       writable: true,
@@ -107,6 +110,25 @@ describe('openrouter-oauth', () => {
       expect(mockWindowLocation.href).toContain('state=');
     });
 
+    it('stores the current logout generation with the pending authorization', async () => {
+      invalidatePendingOAuth();
+      await initiateOAuthFlow('https://example.com/callback');
+
+      expect(mockSessionStorage.setItem).toHaveBeenCalledWith(
+        'openrouter_oauth_pending_generation',
+        expect.stringMatching(/^[a-f0-9]{32}$/)
+      );
+    });
+
+    it('cancels authorization if logout occurs during PKCE generation', async () => {
+      const initiation = initiateOAuthFlow('https://example.com/callback');
+      invalidatePendingOAuth();
+
+      await expect(initiation).rejects.toThrow('OpenRouter authorization cancelled');
+      expect(mockSessionStorage.setItem).not.toHaveBeenCalled();
+      expect(mockWindowLocation.href).toBe('');
+    });
+
     it('should handle sessionStorage errors', async () => {
       mockSessionStorage.setItem.mockImplementation(() => {
         throw new Error('Storage error');
@@ -133,7 +155,7 @@ describe('openrouter-oauth', () => {
     });
 
     it('should validate code is a non-empty string', async () => {
-      await expect(exchangeAuthCodeForApiKey('')).rejects.toThrow('non-empty string');
+      await expect(exchangeAuthCodeForApiKey('', 'any-state')).rejects.toThrow('non-empty string');
     });
 
     it('should validate state parameter matches stored state', async () => {
@@ -155,9 +177,12 @@ describe('openrouter-oauth', () => {
     });
 
     it('should throw error when PKCE data is not found', async () => {
-      mockSessionStorage.getItem.mockReturnValue(null);
+      mockSessionStorage.getItem.mockImplementation((key: string) => {
+        if (key === 'openrouter_oauth_state') return 'stored-state';
+        return null;
+      });
 
-      await expect(exchangeAuthCodeForApiKey('code')).rejects.toThrow('PKCE data not found');
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow('PKCE data not found');
     });
 
     it('should throw error when PKCE data is invalid JSON', async () => {
@@ -166,7 +191,7 @@ describe('openrouter-oauth', () => {
         return 'stored-state';
       });
 
-      await expect(exchangeAuthCodeForApiKey('code')).rejects.toThrow('Failed to parse');
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow('Failed to parse');
     });
 
     it('should call OpenRouter API with correct parameters', async () => {
@@ -176,7 +201,7 @@ describe('openrouter-oauth', () => {
       };
       vi.mocked(fetch).mockResolvedValue(mockResponse as Response);
 
-      await exchangeAuthCodeForApiKey('auth-code');
+      await exchangeAuthCodeForApiKey('auth-code', 'stored-state');
 
       expect(fetch).toHaveBeenCalledWith(
         'https://openrouter.ai/api/v1/auth/keys',
@@ -201,7 +226,7 @@ describe('openrouter-oauth', () => {
       };
       vi.mocked(fetch).mockResolvedValue(mockResponse as Response);
 
-      const result = await exchangeAuthCodeForApiKey('code');
+      const result = await exchangeAuthCodeForApiKey('code', 'stored-state');
 
       expect(result).toBe('api-key-123');
     });
@@ -213,10 +238,31 @@ describe('openrouter-oauth', () => {
       };
       vi.mocked(fetch).mockResolvedValue(mockResponse as Response);
 
-      await exchangeAuthCodeForApiKey('code');
+      await exchangeAuthCodeForApiKey('code', 'stored-state');
 
       expect(mockSessionStorage.removeItem).toHaveBeenCalledWith('openrouter_oauth_pkce');
       expect(mockSessionStorage.removeItem).toHaveBeenCalledWith('openrouter_oauth_state');
+    });
+
+    it('rejects a callback after logout in another tab, before sending the code', async () => {
+      invalidatePendingOAuth();
+
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow(
+        'OpenRouter authorization cancelled'
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mockSessionStorage.removeItem).toHaveBeenCalledWith('openrouter_oauth_pkce');
+    });
+
+    it('discards an exchange result if another tab logs out during the request', async () => {
+      vi.mocked(fetch).mockImplementation(async () => {
+        invalidatePendingOAuth();
+        return Response.json({ key: 'fake-key' });
+      });
+
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow(
+        'OpenRouter authorization cancelled'
+      );
     });
 
     it('should handle API errors', async () => {
@@ -227,14 +273,13 @@ describe('openrouter-oauth', () => {
       };
       vi.mocked(fetch).mockResolvedValue(mockResponse as Response);
 
-      await expect(exchangeAuthCodeForApiKey('code')).rejects.toThrow('Failed to exchange');
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow('Failed to exchange');
     });
 
     it('should handle network errors', async () => {
       vi.mocked(fetch).mockRejectedValue(new Error('Network error'));
 
-      await expect(exchangeAuthCodeForApiKey('code')).rejects.toThrow();
+      await expect(exchangeAuthCodeForApiKey('code', 'stored-state')).rejects.toThrow();
     });
   });
 });
-

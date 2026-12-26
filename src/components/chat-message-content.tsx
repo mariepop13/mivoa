@@ -1,9 +1,9 @@
 'use client';
 
+import { MemoryDialog } from './memory-dialog';
 import { useContext } from 'react';
 import { format } from 'date-fns';
 import { enUS, fr } from 'date-fns/locale';
-import { Timestamp } from 'firebase/firestore';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import { LanguageContext } from '@/context/LanguageContext';
@@ -49,9 +49,9 @@ export function ChatMessageContent({
 }: ChatMessageContentProps): React.JSX.Element {
   const { language } = useContext(LanguageContext);
   const dateLocale = language === 'fr' ? fr : enUS;
-  const timestampDate = message.timestamp instanceof Timestamp
-    ? message.timestamp.toDate()
-    : message.timestamp;
+  const timestampDate = message.timestamp instanceof Date
+    ? message.timestamp
+    : message.timestamp.toDate();
   const formattedTime = format(timestampDate, 'HH:mm:ss', { locale: dateLocale });
 
   return (
@@ -61,10 +61,11 @@ export function ChatMessageContent({
           {message.content}
         </ReactMarkdown>
       </div>
+      {!isUser && Boolean(message.memoryRefs?.length) && <MemoryDialog refs={message.memoryRefs} />}
       <div className="flex items-center gap-2 mt-2">
         <div
           className={`text-xs ${
-            isUser ? 'text-primary-foreground/70' : 'text-muted-foreground'
+            isUser ? 'text-primary-foreground' : 'text-foreground'
           }`}
         >
           {formattedTime}

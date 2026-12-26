@@ -1,7 +1,11 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useEffect, useState, type ReactNode } from 'react';
 import { FirebaseProvider, initializeFirebase } from '@/firebase';
+import { StorageProvider } from '@/repositories/storage-provider';
+import { createBackend } from '@/repositories/create-backend';
+import { LocalStorageBackend } from '@/repositories/local-storage-backend';
+import type { StorageBackend } from '@/repositories/storage-backend';
 
 function reportProductionError(error: unknown): void {
   if (process.env.NODE_ENV !== 'production') {
@@ -44,24 +48,24 @@ function initializeFirebaseServices(): ReturnType<typeof initializeFirebase> | n
 
 export function FirebaseClientProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const firebaseServices = useMemo<ReturnType<typeof initializeFirebase> | null>(
-    () => initializeFirebaseServices(),
+    () => process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local' ? null : initializeFirebaseServices(),
     []
   );
+  const [backend, setBackend] = useState<StorageBackend | null>(() =>
+    process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local' ? new LocalStorageBackend() : null
+  );
 
-  if (!firebaseServices) {
-    return (
-      <FirebaseProvider
-        areServicesAvailable={false}
-        firebaseApp={null}
-        firestore={null}
-        auth={null}
-      >
-        {children}
-      </FirebaseProvider>
-    );
-  }
+  useEffect(() => {
+    if (backend) return;
+    createBackend()
+      .then(setBackend)
+      .catch((error) => {
+        console.error('Failed to create storage backend. Falling back to LocalStorageBackend.', error);
+        setBackend(new LocalStorageBackend());
+      });
+  }, [backend]);
 
-  return (
+  const firebaseProvider = firebaseServices ? (
     <FirebaseProvider
       areServicesAvailable={true}
       firebaseApp={firebaseServices.firebaseApp}
@@ -70,6 +74,22 @@ export function FirebaseClientProvider({ children }: { children: ReactNode }): R
     >
       {children}
     </FirebaseProvider>
+  ) : (
+    <FirebaseProvider
+      areServicesAvailable={false}
+      firebaseApp={null}
+      firestore={null}
+      auth={null}
+    >
+      {children}
+    </FirebaseProvider>
+  );
+
+  if (!backend) return firebaseProvider;
+
+  return (
+    <StorageProvider backend={backend}>
+      {firebaseProvider}
+    </StorageProvider>
   );
 }
-

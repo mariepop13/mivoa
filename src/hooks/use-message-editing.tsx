@@ -1,3 +1,5 @@
+import { recall } from '@/lib/local-memory';
+import { useStorage } from '@/repositories/storage-provider';
 import { useState, useCallback, useContext } from 'react';
 import { OpenRouterApiKeyContext } from '@/context/OpenRouterApiKeyContext';
 import { LanguageContext } from '@/context/LanguageContext';
@@ -7,11 +9,14 @@ import { useTranslation } from '@/hooks/use-translation';
 import { regenerateFromMessage } from '@/ai/services/chat-service';
 import { truncateConversation } from '@/utils/conversation-utils';
 import type { ChatMessage } from '@/ai/types/chat';
+import type { RecentEntry } from '@/ai/types/journal';
 
 interface UseMessageEditingParams {
   messages: ChatMessage[];
   onMessagesUpdate: (messages: ChatMessage[]) => void;
   onDraftSave?: (messages: ChatMessage[]) => Promise<void>;
+  draftId?: string | null;
+  recentEntries?: RecentEntry[];
 }
 
 interface UseMessageEditingResult {
@@ -28,7 +33,13 @@ export function useMessageEditing({
   messages,
   onMessagesUpdate,
   onDraftSave,
+  recentEntries, draftId = null,
 }: UseMessageEditingParams): UseMessageEditingResult {
+  const { backend, user } = useStorage();
+  const readSources = useCallback(async (ids: string[]) => {
+    if (!backend || !user) throw new Error('Sources unavailable');
+    return backend.getEntries(ids, { requireFresh: true });
+  }, [backend, user]);
   const { apiKey } = useContext(OpenRouterApiKeyContext);
   const { language } = useContext(LanguageContext);
   const { selectedModel } = useModel();
@@ -56,17 +67,22 @@ export function useMessageEditing({
       setError(null);
 
       try {
+        const memory = user && await recall(backend, updatedMessages[messageIndex]?.content || '', updatedMessages, draftId, lang);
         const response = await regenerateFromMessage({
+          ...(memory ? { memoryContext: memory.context } : {}),
           conversationHistory: updatedMessages,
           messageIndex,
           apiKey,
           language: lang,
           model: selectedModel,
+          recentEntries,
+          ...(updatedMessages.some((message) => message.threadSources?.length) ? { readSources } : {}),
         });
 
         const assistantMessage: ChatMessage = {
           role: 'assistant',
           content: response,
+          ...(memory ? { memoryRefs: memory.refs } : {}),
           timestamp: new Date(),
         };
 
@@ -89,7 +105,7 @@ export function useMessageEditing({
         setIsRegenerating(false);
       }
     },
-    [apiKey, lang, selectedModel, onMessagesUpdate, onDraftSave, toast, t]
+    [backend, user, draftId, readSources, apiKey, lang, selectedModel, recentEntries, onMessagesUpdate, onDraftSave, toast, t]
   );
 
   const editMessage = useCallback(

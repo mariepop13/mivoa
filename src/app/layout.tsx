@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Space_Grotesk, Merriweather } from 'next/font/google';
 import './globals.css';
 import { FirebaseClientProvider } from '@/firebase/client-provider';
@@ -9,17 +9,22 @@ import { OpenRouterApiKeyProvider } from '@/context/OpenRouterApiKeyContext';
 import { ModelProvider } from '@/context/ModelContext';
 import { Toaster } from '@/components/ui/toaster';
 import { Footer } from '@/components/Footer';
+import { AuthGuard } from '@/components/auth-guard';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
   variable: '--font-space-grotesk',
+  display: 'swap',
 });
 const merriweather = Merriweather({
   subsets: ['latin'],
   weight: ['300', '400', '700'],
   variable: '--font-merriweather',
+  display: 'swap',
 });
+
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' };
 
 export const metadata: Metadata = {
   title: 'Mivoa',
@@ -49,7 +54,9 @@ export default function RootLayout({
           <FirebaseClientProvider>
               <OpenRouterApiKeyProvider>
                 <ModelProvider>
-                  {children}
+                  <AuthGuard>
+                    {children}
+                  </AuthGuard>
                   <Footer />
                   <Toaster />
                 </ModelProvider>

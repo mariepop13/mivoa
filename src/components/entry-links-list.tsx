@@ -60,7 +60,7 @@ export function EntryLinksList({
       })
       .catch((error) => {
         if (!cancelled) {
-          console.error('Failed to load linked entries:', error);
+          console.error('Failed to load echoes:', error);
           setLinkedEntries([]);
         }
       })
@@ -91,7 +91,7 @@ export function EntryLinksList({
       await unlinkEntry(entryId, entryToUnlink);
       onLinksUpdated?.();
     } catch (error) {
-      console.error('Failed to unlink entry:', error);
+      console.error('Failed to remove echo:', error);
       setLinkedEntries(previousEntries);
     } finally {
       setUnlinkDialogOpen(false);
@@ -126,8 +126,14 @@ export function EntryLinksList({
           {linkedEntries.map((entry) => (
             <div
               key={entry.id}
+              role="button"
+              tabIndex={0}
               className="group relative p-3 rounded-lg border border-border bg-card hover:bg-accent transition-colors cursor-pointer"
               onClick={() => onNavigateToEntry(entry)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateToEntry(entry); }
+              }}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
@@ -179,4 +185,3 @@ export function EntryLinksList({
     </>
   );
 }
-

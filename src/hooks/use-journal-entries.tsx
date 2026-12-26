@@ -1,32 +1,35 @@
 import { useState, useRef, useCallback, useMemo, useEffect, startTransition } from 'react';
-import { useFirestore, useCollection, useDoc, applyMemoMarker } from '@/firebase';
-import { useUser } from '@/firebase/auth/use-user';
-import { collection, doc, query, where, Timestamp } from 'firebase/firestore';
+import { LocalStorageBackend } from '@/repositories/local-storage-backend';
+import { useStorage, useEntriesByDate, useEntry, useEntriesInDateRange } from '@/repositories/storage-provider';
+import { getEntryKind } from '@/utils/entry-kind';
 import { format } from 'date-fns';
 import { useEntryOperations } from './use-entry-operations';
 import { useSummaryOperations } from './use-summary-operations';
 import { saveConversationDraft, deleteDraft, updateConversationEntry } from '@/app/handlers/journal-handlers';
 import type { ChatMessage } from '@/ai/types/chat';
-
+import type { Entry } from '@/repositories/types';
 const DAYS_TO_LOOK_BACK = 7;
 const MAX_RECENT_ENTRIES = 7;
 
-function getTimestampMillis(value: string | Timestamp | unknown): number {
-  if (value instanceof Timestamp) {
-    return value.toMillis();
-  }
-  if (typeof value === 'string') {
-    return new Date(value).getTime();
-  }
-  return 0;
+function getTimestampMillis(value: string): number {
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
 }
 
-export interface JournalEntryData extends Record<string, unknown> {
+function toDate(value: Date | { toDate(): Date } | string): Date {
+  if (typeof (value as { toDate?: unknown }).toDate === 'function') {
+    return (value as { toDate(): Date }).toDate();
+  }
+  if (value instanceof Date) return value;
+  return new Date(value as string);
+}
+
+export interface JournalEntryData {
   content: string;
   title?: string;
   date: string;
-  createdAt: string | Timestamp;
-  updatedAt: string | Timestamp;
+  createdAt: string;
+  updatedAt: string;
   moods?: string[];
   moodEmojis?: Record<string, string>;
   subjectEmoji?: string;
@@ -35,17 +38,21 @@ export interface JournalEntryData extends Record<string, unknown> {
   keyTakeaways?: string[];
   characters?: string[];
   places?: string[];
-  aiProcessedAt?: Timestamp;
+  aiProcessedAt?: string;
   conversationHistory?: Array<{
     role: 'user' | 'assistant';
     content: string;
-    timestamp: Timestamp | Date | string;
+    memoryRefs?: import('@/ai/types/chat').MemoryRef[];
+    threadSources?: import('@/ai/types/chat').ThreadSource[];
+    timestamp: string;
   }>;
-  summaryGeneratedAt?: Timestamp;
+  summaryGeneratedAt?: string;
   conversationMode?: boolean;
   isDraft?: boolean;
   linkedEntryIds?: string[];
 }
+
+export type RecentJournalEntry = JournalEntryData & { id: string };
 
 interface UseJournalEntriesParams {
   selectedDate: Date;
@@ -71,11 +78,11 @@ interface UseJournalEntriesResult {
   saveEntry: (newContent: string) => Promise<void>;
   handleDelete: () => Promise<void>;
   handleSummarizeConversation: (
-    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>,
+    conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>,
     draftId?: string | null
   ) => Promise<void>;
   isGeneratingSummary: boolean;
-  recentEntries: Array<{ content: string; title?: string; date: string }>;
+  recentEntries: RecentJournalEntry[];
   draftForDate: (JournalEntryData & { id: string }) | null;
   handleSaveDraft: (messages: ChatMessage[], draftId: string | null, entryId?: string | null) => Promise<string | null>;
   handleDeleteDraft: (draftId: string) => Promise<void>;
@@ -85,31 +92,23 @@ interface UseJournalEntriesResult {
 
 // eslint-disable-next-line max-lines-per-function
 export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntriesParams): UseJournalEntriesResult {
-  const firestore = useFirestore();
-  const { user } = useUser();
+  const { backend } = useStorage();
 
   const dateKey = format(selectedDate, 'yyyy-MM-dd');
 
-  const entriesCollectionRef = useMemo(() => {
-    if (!firestore || !user) return null;
-    return collection(firestore, `users/${user.uid}/entries`);
-  }, [firestore, user]);
+  const sevenDaysAgoKey = useMemo(() => {
+    const d = new Date(selectedDate);
+    d.setDate(d.getDate() - DAYS_TO_LOOK_BACK);
+    return format(d, 'yyyy-MM-dd');
+  }, [selectedDate]);
 
-  const entriesQuery = useMemo(() => {
-    if (!entriesCollectionRef) return null;
-    return applyMemoMarker(query(
-      entriesCollectionRef,
-      where('date', '==', dateKey)
-    ));
-  }, [entriesCollectionRef, dateKey]);
-
-  const { data: entriesRaw, isLoading: entriesLoading } = useCollection<JournalEntryData>(
-    entriesQuery
-  );
+  const { data: entriesRaw, isLoading: entriesLoading } = useEntriesByDate(dateKey);
+  const { data: recentEntriesRaw } = useEntriesInDateRange(sevenDaysAgoKey, dateKey);
 
   const entries = useMemo(() => {
     if (!entriesRaw) return null;
-    return [...entriesRaw].sort((a, b) => {
+    const cast = entriesRaw as unknown as (JournalEntryData & { id: string })[];
+    return [...cast].sort((a, b) => {
       const aTime = getTimestampMillis(a.createdAt);
       const bTime = getTimestampMillis(b.createdAt);
       return bTime - aTime;
@@ -125,12 +124,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
   const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
   const hasInitializedRef = useRef(false);
 
-  const selectedEntryDocRef = useMemo(() => {
-    if (!firestore || !user || !selectedEntryId) return null;
-    return doc(firestore, `users/${user.uid}/entries/${selectedEntryId}`);
-  }, [firestore, user, selectedEntryId]);
-
-  const { data: selectedEntryData, isLoading: selectedEntryLoading } = useDoc<JournalEntryData>(selectedEntryDocRef);
+  const { data: selectedEntryData, isLoading: selectedEntryLoading } = useEntry(selectedEntryId);
 
   const prevEntryIdRef = useRef<string | null>(null);
 
@@ -149,13 +143,14 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
   }, [selectedEntryData]);
 
   const initialTitle = useMemo(() => {
-    if (selectedEntryData?.title !== undefined) {
-      return selectedEntryData.title || '';
+    if ((selectedEntryData as Entry | null)?.title !== undefined) {
+      return (selectedEntryData as Entry | null)?.title || '';
     }
     return '';
   }, [selectedEntryData]);
 
   useEffect(() => {
+    if ((selectedEntryData?.id ?? null) !== selectedEntryId) return;
     if (!hasInitializedRef.current && selectedEntryData !== undefined && !selectedEntryLoading) {
       if (content !== initialContent || title !== initialTitle) {
         startTransition(() => {
@@ -165,7 +160,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
       }
       hasInitializedRef.current = true;
     }
-  }, [selectedEntryData, selectedEntryLoading, content, title, initialContent, initialTitle]);
+  }, [selectedEntryId, selectedEntryData, selectedEntryLoading, content, title, initialContent, initialTitle]);
 
   const updateEntryState = useCallback((entryId: string, newContent: string, newTitle: string): void => {
     hasInitializedRef.current = false;
@@ -177,7 +172,6 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
 
   const { createNewEntry, saveEntry, handleDelete, changeEntryDate } = useEntryOperations({
     dateKey,
-    selectedEntryDocRef,
     selectedEntryId,
     entries,
     updateEntryState,
@@ -199,32 +193,33 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
   });
 
   const recentEntries = useMemo(() => {
-    if (!entries) return [];
-    
-    const sevenDaysAgo = new Date(selectedDate);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - DAYS_TO_LOOK_BACK);
-    const sevenDaysAgoKey = format(sevenDaysAgo, 'yyyy-MM-dd');
-    
-    return entries
-      .filter((entry) => entry.date >= sevenDaysAgoKey && entry.id !== selectedEntryId)
-      .slice(0, MAX_RECENT_ENTRIES)
-      .map((entry) => ({
-        content: entry.content,
-        title: entry.title,
-        date: entry.date,
-      }));
-  }, [entries, selectedEntryId, selectedDate]);
+    if (backend instanceof LocalStorageBackend || !recentEntriesRaw) return [];
 
-  const selectedEntry = entries?.find(e => e.id === selectedEntryId);
+    return (recentEntriesRaw as unknown as (JournalEntryData & { id: string })[])
+      .filter((entry) => (
+        entry.date >= sevenDaysAgoKey &&
+        entry.date <= dateKey &&
+        entry.id !== selectedEntryId &&
+        !entry.isDraft
+      ))
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, MAX_RECENT_ENTRIES)
+      .map((entry) => entry);
+  }, [backend, recentEntriesRaw, selectedEntryId, sevenDaysAgoKey, dateKey]);
+
+  const selectedEntry = useMemo(
+    () => entries?.find(e => e.id === selectedEntryId),
+    [entries, selectedEntryId]
+  );
 
   const draftForDate = useMemo(() => {
     if (!entries) return null;
-    return entries.find(e => e.isDraft === true) || null;
+    return entries.find(e => getEntryKind(e) === 'draft') || null;
   }, [entries]);
 
   const conversationEntryForDate = useMemo(() => {
     if (!entries) return null;
-    return entries.find(e => e.conversationMode === true && e.isDraft !== true) || null;
+    return entries.find(e => getEntryKind(e) === 'conversation') || null;
   }, [entries]);
 
   const handleSaveDraft = useCallback(async (
@@ -232,23 +227,24 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
     currentDraftId: string | null,
     entryId?: string | null
   ): Promise<string | null> => {
-    if (!firestore || !user || !messages.length) {
+    if (!backend || !messages.length) {
       return null;
     }
 
     try {
       const conversationHistory = messages.map((msg) => ({
         role: msg.role,
+        ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+        ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
         content: msg.content,
-        timestamp: msg.timestamp instanceof Timestamp ? msg.timestamp.toDate() : msg.timestamp,
+        timestamp: toDate(msg.timestamp),
       }));
 
-      if (entryId && !currentDraftId) {
+      if (entryId && (!currentDraftId || entryId === currentDraftId)) {
         await updateConversationEntry({
           entryId,
           conversationHistory,
-          firestore,
-          user,
+          backend,
         });
         return entryId;
       }
@@ -257,8 +253,7 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
         draftId: currentDraftId,
         entryDateKey: dateKey,
         conversationHistory,
-        firestore,
-        user,
+        backend,
       });
 
       return savedDraftId;
@@ -266,28 +261,27 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
       console.error('Failed to save draft:', error);
       return null;
     }
-  }, [firestore, user, dateKey]);
+  }, [backend, dateKey]);
 
   const handleDeleteDraft = useCallback(async (draftIdToDelete: string): Promise<void> => {
-    if (!firestore || !user) {
+    if (!backend) {
       return;
     }
 
     try {
       await deleteDraft({
         draftId: draftIdToDelete,
-        firestore,
-        user,
+        backend,
       });
     } catch (error) {
       console.error('Failed to delete draft:', error);
     }
-  }, [firestore, user]);
+  }, [backend]);
 
   return {
     entries,
     selectedEntry,
-    selectedEntryData: selectedEntryData || null,
+    selectedEntryData: selectedEntryData ? (selectedEntryData as unknown as JournalEntryData) : null,
     entriesLoading,
     selectedEntryLoading,
     selectedEntryId,
@@ -312,4 +306,3 @@ export function useJournalEntries({ selectedDate, onDateChange }: UseJournalEntr
     changeEntryDate,
   };
 }
-

@@ -13,6 +13,9 @@ npm run test:ui             # Run tests with Vitest UI
 npm run test:watch          # Run tests in watch mode
 npm run test:ci             # Run full CI check: lint + typecheck + tests
 npm run test:openrouter-key # Test OpenRouter API key validation
+npm run test:e2e            # Run Playwright E2E tests
+npm run test:e2e:ui         # Run Playwright E2E with UI
+npm run test:e2e:full       # Run E2E against Firebase emulators
 ```
 
 To run a single test file:
@@ -34,7 +37,8 @@ npm run typecheck           # Run TypeScript type checking
 
 ### Build & Development
 ```bash
-npm run dev                 # Start development server (localhost:3000)
+NEXT_PUBLIC_STORAGE_BACKEND=local npm run dev  # Local mode (no Firebase)
+npm run dev                 # Firebase mode (requires .env.local)
 npm run build               # Production build (requires NODE_ENV=production)
 npm run start               # Start production server
 ```
@@ -45,7 +49,7 @@ npm run start               # Start production server
 - **Framework**: Next.js 15 with App Router
 - **Language**: TypeScript with strict type checking
 - **Styling**: Tailwind CSS + Shadcn UI components
-- **Backend**: Firebase (Auth + Firestore)
+- **Backend**: Firebase (Auth + Firestore) — optional; replaceable via StorageBackend abstraction
 - **AI**: OpenRouter API for chat and analysis features
 - **Testing**: Vitest + Testing Library + Happy-DOM
 - **State Management**: React Context + Custom Hooks
@@ -70,7 +74,37 @@ users/{userId}/
 - `keyTakeaways`: string[] - AI-generated insights
 - `conversationHistory`: ChatMessage[] - AI conversation
 - `conversationSummary`: ConversationSummary - AI-generated summary
-- `linkedEntries`: string[] - references to other entries
+- `linkedEntryIds`: string[] - references to other entries
+
+**Entry kinds** (`src/utils/entry-kind.ts`):
+```ts
+type EntryKind = 'text' | 'draft' | 'conversation';
+getEntryKind(entry) // returns 'draft' | 'conversation' | 'text'
+```
+Prefer `getEntryKind(entry) === 'draft'` over raw `entry.isDraft` checks.
+
+### StorageBackend Abstraction
+
+All data access goes through the `StorageBackend` interface (`src/repositories/`), which decouples the app from Firebase:
+
+- `storage-backend.ts`: Interface (`subscribeToAuthState`, `subscribeToEntriesByDate`, `subscribeToAllEntries`, `subscribeToSettings`, `createEntry`, `updateEntry`, `deleteEntry`, `signOut`, …)
+- `firebase-storage-backend.ts`: Firebase implementation (default)
+- `local-storage-backend.ts`: In-memory implementation (no Firebase required, enabled via `NEXT_PUBLIC_STORAGE_BACKEND=local`)
+- `storage-provider.tsx`: React context wrapping the backend — provides `useStorage()`, `useEntriesByDate()`, `useEntry()`, `useAllEntries()`, `useSettings()`
+
+**Primary data access pattern** — use these hooks from `storage-provider.tsx`:
+- `useStorage()` → `{ user, isUserLoading, backend }` (replaces `useUser` / `useAuth`)
+- `useEntriesByDate(dateKey)`, `useEntry(id)`, `useAllEntries()`, `useSettings()`
+
+**One-shot subscription gotcha**: `LocalStorageBackend` fires callbacks synchronously on subscribe. To convert a subscription to a Promise:
+```ts
+const unsubscribe = backend.subscribeToAllEntries((entries) => {
+  if (resolved) return;
+  resolved = true;
+  resolve(entries);
+});
+if (resolved) unsubscribe(); // handles synchronous callbacks safely
+```
 
 ### Firebase Integration Patterns
 
@@ -87,12 +121,12 @@ users/{userId}/
 **Custom Firestore Hooks** (src/firebase/firestore/):
 - `useCollection`: Real-time collection subscription with loading/error states
 - `useDoc`: Real-time document subscription with loading/error states
-- Both hooks handle Firebase auth state changes automatically
+- These are low-level hooks used internally by `FirebaseStorageBackend`; prefer `useStorage()` et al. in components
 
 ### AI Services Architecture
 
 **AI Service Layer** (src/ai/services/):
-- `chat-service.ts`: Streaming chat responses from OpenRouter
+- `chat-service.ts`: Chat responses from OpenRouter
 - `entry-analysis-service.ts`: Extract moods, themes, places, characters, and key takeaways
 - `conversation-summary-service.ts`: Generate conversation summaries with titles and insights
 - `journal-prompt-service.ts`: Generate contextual journal prompts
@@ -100,6 +134,9 @@ users/{userId}/
 - `openrouter-client.ts`: Shared OpenRouter API client with streaming support
 
 All AI services use the OpenRouter SDK and handle streaming responses.
+
+**AI Prompt Utilities** (src/ai/utils/):
+- `prompt-builders.ts`: Builds all AI prompts — `buildDailyPromptPrompt`, `formatRecentEntriesContext`, `buildAnalysisPrompt`, `buildTemplatePromptPrompt`, `buildContextualPromptPrompt`
 
 ### Component Organization
 
@@ -118,12 +155,18 @@ All AI services use the OpenRouter SDK and handle streaming responses.
 - Feature-specific hooks extract complex logic from components
 - Examples: `use-entry-analysis.tsx`, `use-summary-operations.tsx`, `use-entry-linking.tsx`, `use-message-editing.tsx`
 
+### App Handlers
+
+`src/app/handlers/journal-handlers.ts` — business logic layer between components and `StorageBackend`:
+- `saveConversationDraft` — upsert a chat draft (pass `forceCreate: true` when restoring a deleted draft)
+- `deleteDraft` — remove a draft
+- `saveConversationSummary` — promote a draft to a conversation entry
+- `analyzeEntryContent` — trigger AI analysis
+
 ### API Routes
 
 **Other APIs**:
-- `validate-openrouter/route.ts`: Validate OpenRouter API keys
-
-All API routes use helper functions from `src/lib/api-auth.ts` for Firebase Admin authentication.
+- `validate-openrouter/route.ts`: Validate OpenRouter API keys (calls Firebase Identity Toolkit directly; no `api-auth.ts`)
 
 ## Code Style Standards
 
@@ -147,6 +190,14 @@ All API routes use helper functions from `src/lib/api-auth.ts` for Firebase Admi
 - Prefer immutability
 - Never swallow errors silently
 
+### Firebase Abstraction Rule
+**Nothing in `src/components/` or `src/hooks/` may import from `firebase/*`.**
+Firebase types and instances belong only in:
+- `src/firebase/` — Firebase setup and auth
+- `src/repositories/firebase-storage-backend.ts` — Firebase data access
+
+For timestamp handling in components, use `convertTimestampToDate` from `src/utils/journal-utils.ts` or duck-type as `{ toDate(): Date } | Date | string`.
+
 ### Testing Standards
 - Run `npm run test:ci` before committing
 - Test non-trivial logic using Arrange/Act/Assert pattern
@@ -165,17 +216,23 @@ All API routes use helper functions from `src/lib/api-auth.ts` for Firebase Admi
 
 ## Environment Configuration
 
-Required environment variables for local development (see `.env.example`):
-- Firebase configuration (8 variables starting with `NEXT_PUBLIC_FIREBASE_`)
-- Optional: `TEST_OPENROUTER_API_KEY` for API key validation tests
+Copy `.env.local.example` to `.env.local`. Two modes:
 
-Users configure their OpenRouter API key in the app's Settings page (stored in Firestore, not environment).
+- **Local mode** (default): set `NEXT_PUBLIC_STORAGE_BACKEND=local` — no Firebase required
+- **Firebase mode**: set `NEXT_PUBLIC_STORAGE_BACKEND=firebase` and fill in the 8 `NEXT_PUBLIC_FIREBASE_*` variables (see `.env.local.example`)
+
+Optional: `TEST_OPENROUTER_API_KEY` for API key validation tests.
+
+Users configure their OpenRouter API key in the app's Settings page (stored via `StorageBackend`, not environment).
 
 ## Development Notes
 
 - The app uses App Router (not Pages Router) - pages are in `src/app/`
 - AI features require users to provide their own OpenRouter API key (BYOK model)
-- Firebase Admin SDK is used in API routes for server-side operations
+- `NEXT_PUBLIC_STORAGE_BACKEND=local` runs fully offline with no Firebase account
+- Firebase Admin SDK is used in API routes for server-side operations (Firebase mode only)
 - All dates in Firestore use Firebase Timestamp type
 - Entry date keys use format: YYYY-MM-DD
 - Multi-language support via `src/locales/` (en.json, fr.json)
+- `recentEntries` (entries from last 7 days, max 5) flows from `use-journal-entries` → `JournalMainContent` → `JournalChat` → `useChatConversation` → system prompt in `chat-service.ts`
+- Three entry types: regular entry (write mode), draft (chat in progress, not yet summarized), conversation entry (has `conversationHistory`, shows chat tab)
