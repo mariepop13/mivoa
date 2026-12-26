@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useContext } from 'react';
+import { useRef, useState, useEffect, useCallback, useContext } from 'react';
 import { OpenRouterApiKeyContext } from '@/context/OpenRouterApiKeyContext';
 import { useTranslation } from '@/hooks/use-translation';
 import { fetchAvailableModels } from '@/ai/services/model-service';
@@ -18,9 +18,12 @@ export function useModelLoader(shouldLoad: boolean): UseModelLoaderResult {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const attempted = useRef(false);
+
   const loadModels = useCallback(async () => {
     if (!apiKey) return;
 
+    attempted.current = true;
     setIsLoading(true);
     setError(null);
     try {
@@ -36,7 +39,9 @@ export function useModelLoader(shouldLoad: boolean): UseModelLoaderResult {
   }, [apiKey, t]);
 
   useEffect(() => {
-    if (shouldLoad && apiKey && models.length === 0 && !isLoading) {
+    if (!shouldLoad) {
+      attempted.current = false;
+    } else if (apiKey && !attempted.current && models.length === 0 && !isLoading) {
       loadModels();
     }
   }, [shouldLoad, apiKey, loadModels, models.length, isLoading]);

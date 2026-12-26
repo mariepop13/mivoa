@@ -1,7 +1,8 @@
 'use client';
 
-import { useContext } from 'react';
-import { Timestamp } from 'firebase/firestore';
+import { useContext, useEffect, useRef } from 'react';
+import { OAuthConnectButton } from '@/components/oauth-connect-button';
+import { OPENROUTER_UNAUTHORIZED } from '@/ai/services/openrouter-client';
 import { ChatMessage } from '@/components/chat-message';
 import { ChatEmptyState } from '@/components/chat-empty-state';
 import { ChatTypingIndicator } from '@/components/chat-typing-indicator';
@@ -38,9 +39,9 @@ function renderMessages(
   onUndoEdit?: ChatMessagesListProps['onUndoEdit']
 ): React.JSX.Element[] {
   return messages.map((message, index) => {
-    const timestampMs = message.timestamp instanceof Timestamp 
-      ? message.timestamp.toMillis() 
-      : message.timestamp.getTime();
+    const timestampMs = message.timestamp instanceof Date
+      ? message.timestamp.getTime()
+      : message.timestamp.toMillis();
     return (
       <ChatMessage
         key={`${timestampMs}-${index}`}
@@ -70,8 +71,27 @@ export function ChatMessagesList({
   const { t } = useTranslation();
   const { apiKey, isLoading: isApiKeyLoading } = useContext(OpenRouterApiKeyContext);
 
+  const list = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const element = list.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    atBottom.current = true;
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [messages, isTyping, error]);
+
   return (
-    <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 sm:py-6 lg:py-8">
+    <div ref={list} onScroll={({ currentTarget }) => {
+      const { scrollTop, scrollHeight, clientHeight } = currentTarget;
+      atBottom.current = scrollHeight - scrollTop - clientHeight <= 2;
+    }} className="min-h-0 flex-1 overflow-y-auto px-2 sm:px-6 py-3 sm:py-6 lg:py-8">
       <div className="max-w-3xl mx-auto space-y-5">
         {!isApiKeyLoading && !apiKey && renderApiKeyWarning(t)}
         {messages.length === 0 && <ChatEmptyState />}
@@ -81,9 +101,14 @@ export function ChatMessagesList({
             message={isRegenerating ? t('regeneratingResponse', 'Regenerating response...') : undefined}
           />
         )}
-        {error && (
-          <div className="bg-destructive/10 text-destructive rounded-lg px-4 py-3 text-sm">
-            {t('error')}: {error}
+        {error === OPENROUTER_UNAUTHORIZED ? (
+          <div className="space-y-3 rounded-lg border bg-background p-3 text-sm text-foreground">
+            <p role="alert">{t('openRouterUnauthorized')}</p>
+            <OAuthConnectButton />
+          </div>
+        ) : error && (
+          <div className="bg-destructive/10 text-foreground rounded-lg px-4 py-3 text-sm">
+            {t('error')} {error}
           </div>
         )}
       </div>

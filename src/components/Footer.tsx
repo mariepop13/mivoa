@@ -1,17 +1,19 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useTranslation } from '@/hooks/use-translation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Info } from 'lucide-react';
 
-export function Footer(): React.JSX.Element {
+export function Footer({ compact = false }: { compact?: boolean }): React.JSX.Element {
+  const journal = usePathname() === '/';
   const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
   const copyright = t('footer.copyright').replace('{year}', currentYear.toString());
 
   return (
-    <footer className="border-t bg-background">
+    <footer className={journal && !compact ? 'hidden lg:block border-t bg-background' : 'border-t bg-background'}>
       <div className="container mx-auto px-4 py-6 md:py-8">
         <div className="space-y-4">
           <Alert className="border-primary/20 bg-primary/5">
@@ -21,12 +23,12 @@ export function Footer(): React.JSX.Element {
             </AlertDescription>
           </Alert>
 
-          <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+          <div className="flex flex-col md:flex-row flex-wrap justify-between items-center gap-4">
             <div className="text-sm text-muted-foreground">
               {copyright}
             </div>
 
-            <nav className="flex flex-wrap justify-center gap-4 md:gap-6">
+            <nav className="flex flex-wrap justify-center gap-3 md:gap-6">
               <Link
                 href="/privacy"
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"

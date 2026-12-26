@@ -7,6 +7,13 @@ interface MessageHandlersParams {
   onEditDialogClose?: () => void;
 }
 
+interface MessageHandlers {
+  handleEditSave: (newContent: string) => Promise<void>;
+  handleDeleteConfirm: () => Promise<void>;
+  handleRegenerateConfirm: () => Promise<void>;
+  handleUndoEdit: () => Promise<void>;
+}
+
 function createEditHandler(
   messageIndex: number,
   onEdit: MessageHandlersParams['onEdit'],
@@ -17,9 +24,8 @@ function createEditHandler(
       try {
         await onEdit(messageIndex, newContent);
         onEditDialogClose?.();
-      } catch (err) {
-        console.error('Failed to edit message:', err);
-        throw err;
+      } catch {
+        console.error('Failed to edit message');
       }
     }
   };
@@ -33,9 +39,8 @@ function createDeleteHandler(
     if (onDelete) {
       try {
         await onDelete(messageIndex);
-      } catch (err) {
-        console.error('Failed to delete message:', err);
-        throw err;
+      } catch {
+        console.error('Failed to delete message');
       }
     }
   };
@@ -49,9 +54,8 @@ function createRegenerateHandler(
     if (onRegenerate) {
       try {
         await onRegenerate(messageIndex);
-      } catch (err) {
-        console.error('Failed to regenerate:', err);
-        throw err;
+      } catch {
+        console.error('Failed to regenerate');
       }
     }
   };
@@ -65,9 +69,8 @@ function createUndoHandler(
     if (onUndoEdit) {
       try {
         await onUndoEdit(messageIndex);
-      } catch (err) {
-        console.error('Failed to undo edit:', err);
-        throw err;
+      } catch {
+        console.error('Failed to undo edit');
       }
     }
   };
@@ -80,7 +83,7 @@ export function createMessageHandlers({
   onRegenerate,
   onUndoEdit,
   onEditDialogClose,
-}: MessageHandlersParams) {
+}: MessageHandlersParams): MessageHandlers {
   return {
     handleEditSave: createEditHandler(messageIndex, onEdit, onEditDialogClose),
     handleDeleteConfirm: createDeleteHandler(messageIndex, onDelete),

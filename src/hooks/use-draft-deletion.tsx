@@ -7,8 +7,7 @@ import { ToastAction } from '@/components/ui/toast';
 import type { ToastActionElement } from '@/components/ui/toast';
 import { useTranslation } from '@/hooks/use-translation';
 import { saveConversationDraft } from '@/app/handlers/journal-handlers';
-import { useFirestore } from '@/firebase';
-import { useUser } from '@/firebase/auth/use-user';
+import { useStorage } from '@/repositories/storage-provider';
 import { format } from 'date-fns';
 import type { JournalEntryData } from './use-journal-entries';
 
@@ -55,8 +54,8 @@ function removeDeletedDraft(draftId: string): void {
 function getUndoableDraft(): DeletedDraftData | null {
   const drafts = getDeletedDrafts();
   const now = Date.now();
-  const validDraft = drafts.find(d => now - d.timestamp < UNDO_TIMEOUT);
-  return validDraft || null;
+  const sorted = [...drafts].sort((a, b) => b.timestamp - a.timestamp);
+  return sorted.find(d => now - d.timestamp < UNDO_TIMEOUT) ?? null;
 }
 
 function normalizeTimestamp(timestamp: Date | string | unknown): Date {
@@ -118,8 +117,7 @@ export function useDraftDeletion({
 }: UseDraftDeletionParams): UseDraftDeletionResult {
   const { toast } = useToast();
   const { t } = useTranslation();
-  const firestore = useFirestore();
-  const { user } = useUser();
+  const { backend } = useStorage();
   const [isDeleting, setIsDeleting] = useState(false);
   const deletingRef = useRef<Set<string>>(new Set());
   const [canUndo, setCanUndo] = useState(false);
@@ -152,24 +150,30 @@ export function useDraftDeletion({
 
   const undoDelete = useCallback(async (): Promise<void> => {
     const undoableDraft = getUndoableDraft();
-    if (!undoableDraft || !firestore || !user) {
+    if (!undoableDraft) {
+      return;
+    }
+    if (!backend) {
+      toast({
+        title: t('draftDeleteError'),
+        variant: 'destructive',
+      });
       return;
     }
 
     try {
-      const dateKey = format(selectedDate, 'yyyy-MM-dd');
+      const dateKey = undoableDraft.draftData.date || format(selectedDate, 'yyyy-MM-dd');
       const conversationHistory = undoableDraft.draftData.conversationHistory || [];
-      
+
       await saveConversationDraft({
         draftId: undoableDraft.draftId,
         entryDateKey: dateKey,
         conversationHistory: conversationHistory.map(msg => ({
-          role: msg.role,
-          content: msg.content,
+          ...msg,
           timestamp: normalizeTimestamp(msg.timestamp),
         })),
-        firestore,
-        user,
+        backend,
+        forceCreate: true,
       });
 
       removeDeletedDraft(undoableDraft.draftId);
@@ -192,7 +196,7 @@ export function useDraftDeletion({
         variant: 'destructive',
       });
     }
-  }, [firestore, user, selectedDate, onRestore, toast, t]);
+  }, [backend, selectedDate, onRestore, toast, t]);
 
   const deleteDraft = useCallback(async (
     draftId: string,
@@ -300,19 +304,16 @@ export function useDraftDeletion({
     const successCount = results.filter(r => r.status === 'fulfilled').length;
     const failedCount = results.filter(r => r.status === 'rejected').length;
 
-    if (failedCount > 0 && draftsData && onRestore) {
+    if (failedCount > 0) {
       results.forEach((result, index) => {
-        if (result.status === 'rejected' && draftsData[index]) {
-          onRestore(draftIds[index]);
+        if (result.status === 'rejected') {
+          if (draftsData && onRestore && draftsData[index]) {
+            onRestore(draftIds[index]);
+          }
+          removeDeletedDraft(draftIds[index]);
         }
       });
     }
-
-    draftIds.forEach((id, index) => {
-      if (results[index]?.status === 'fulfilled') {
-        removeDeletedDraft(id);
-      }
-    });
 
     setIsDeleting(false);
     draftIds.forEach(id => deletingRef.current.delete(id));

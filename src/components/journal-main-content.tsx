@@ -1,21 +1,28 @@
 'use client';
 
+import { JournalGrowth, type GrowthView } from './journal-growth';
+import { QuestionContext } from './question-context';
+import { useMemo, useState } from 'react';
+import { EntriesPage, type EntriesPageProps } from './entries-page';
+import { JournalHeader } from './journal-header';
 import { JournalEntry } from '@/components/journal-entry';
 import { JournalChat } from '@/components/journal-chat';
-import { JournalMobileHeader } from '@/components/journal-mobile-header';
+import { JournalBottomBar } from '@/components/journal-bottom-bar';
 import { JournalViewTabs } from '@/components/journal-view-tabs';
-import type { JournalEntryData } from '@/hooks/use-journal-entries';
+import type { JournalEntryData, RecentJournalEntry } from '@/hooks/use-journal-entries';
 import { useViewMode } from '@/hooks/use-view-mode';
-import { Timestamp } from 'firebase/firestore';
 import type { ChatMessage } from '@/ai/types/chat';
 import { cn } from '@/lib/utils';
 import { convertTimestampToDate } from '@/utils/journal-utils';
+import { getEntryKind } from '@/utils/entry-kind';
 
 function mapConversationHistory(
   conversationHistory: Array<{
     role: 'user' | 'assistant';
     content: string;
-    timestamp: Timestamp | Date | string;
+    memoryRefs?: import('@/ai/types/chat').MemoryRef[];
+    threadSources?: import('@/ai/types/chat').ThreadSource[];
+    timestamp: { toDate(): Date } | Date | string;
   }> | undefined
 ): ChatMessage[] {
   if (!conversationHistory) {
@@ -23,42 +30,57 @@ function mapConversationHistory(
   }
   return conversationHistory.map((msg) => ({
     role: msg.role,
+    ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+    ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
     content: msg.content,
     timestamp: convertTimestampToDate(msg.timestamp),
   }));
 }
 
-interface JournalMainContentProps {
+export interface EntryState {
   selectedDate: Date;
   selectedEntryId: string | null;
   selectedEntry: (JournalEntryData & { id: string }) | undefined;
   selectedEntryData: JournalEntryData | null;
-  entries: (JournalEntryData & { id: string })[] | null;
   content: string;
   title: string;
-  isSaving: boolean;
-  lastSavedAt: Date | null;
-  saveError: string | null;
-  isGeneratingSummary: boolean;
-  recentEntries: Array<{ content: string; title?: string; date: string }>;
+  recentEntries: RecentJournalEntry[];
+  linksVersion: number;
+}
+
+export interface EntryActions {
   onContentChange: (content: string) => void;
   onSave: () => void;
   onDelete: () => Promise<void>;
-  onSummarize: (conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>, draftId?: string | null) => Promise<void>;
-  getEntryTitle: (
-    entry: (JournalEntryData & { id: string }) | undefined,
-    allEntries: (JournalEntryData & { id: string })[] | null
-  ) => string;
-  onSidebarToggle: () => void;
-  isSidebarOpen: boolean;
-  dateKey: string;
-  handleSaveDraft: (messages: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date }>, draftId: string | null, entryId?: string | null) => Promise<string | null>;
-  handleDeleteDraft: (draftId: string) => Promise<void>;
-  conversationEntryForDate: (JournalEntryData & { id: string }) | null;
   onChangeDate?: (date: Date) => Promise<void>;
   onNavigateToEntry?: (entry: JournalEntryData & { id: string }) => void;
-  setSelectedEntryId?: (id: string | null) => void;
   onLinksUpdated?: () => void;
+}
+
+export interface SaveState {
+  isSaving: boolean;
+  lastSavedAt: Date | null;
+  saveError: string | null;
+}
+
+export interface ConversationState {
+  isGeneratingSummary: boolean;
+  onSummarize: (conversationHistory: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>, draftId?: string | null) => Promise<void>;
+  handleSaveDraft: (messages: Array<{ role: 'user' | 'assistant'; content: string; timestamp: Date; memoryRefs?: import('@/ai/types/chat').MemoryRef[]; threadSources?: import('@/ai/types/chat').ThreadSource[] }>, draftId: string | null, entryId?: string | null) => Promise<string | null>;
+  handleDeleteDraft: (draftId: string) => Promise<void>;
+  conversationEntryForDate: (JournalEntryData & { id: string }) | null;
+}
+
+interface JournalMainContentProps {
+  threadRequest?: { id: string; mode?: 'chat' | 'summary' } | null;
+  entry: EntryState;
+  actions: EntryActions;
+  save: SaveState;
+  conversation: ConversationState;
+  dateKey: string;
+  onNew: EntriesPageProps['onNew'];
+  onTemplate: EntriesPageProps['onTemplate'];
+  onOpenThread: (id: string) => void;
 }
 
 interface InitialConversation {
@@ -77,25 +99,27 @@ function getInitialConversation(
   }
 
   const messages = mapConversationHistory(selectedEntry.conversationHistory);
-  
+
   if (isDraftSelected) {
     return { messages, draftId: selectedEntry.id, entryId: null };
   }
-  
+
   if (isConversationEntrySelected) {
     return { messages, draftId: null, entryId: selectedEntry.id };
   }
-  
+
   return null;
 }
 
 function createDraftSaveWrapper(
-  handleSaveDraft: JournalMainContentProps['handleSaveDraft'],
+  handleSaveDraft: ConversationState['handleSaveDraft'],
   initialConversation: InitialConversation | null
 ) {
   return async (messages: ChatMessage[], draftId: string | null): Promise<string | null> => {
     const conversationHistory = messages.map((msg) => ({
       role: msg.role,
+      ...(msg.memoryRefs ? { memoryRefs: msg.memoryRefs } : {}),
+      ...(msg.threadSources ? { threadSources: msg.threadSources } : {}),
       content: msg.content,
       timestamp: convertTimestampToDate(msg.timestamp),
     }));
@@ -104,16 +128,28 @@ function createDraftSaveWrapper(
   };
 }
 
-function getCardClassName(shouldShowTabs: boolean): string {
+function getCardClassName(shouldShowTabs: boolean, chat: boolean): string {
   const baseClasses =
     "bg-card rounded-lg sm:rounded-xl border border-border shadow-sm flex flex-col transition-all duration-300 ease-in-out";
   const minHeightClasses = shouldShowTabs
     ? "min-h-[calc(100vh-12rem)] sm:min-h-[600px] lg:min-h-[650px]"
     : "min-h-[calc(100vh-10rem)] sm:min-h-[500px] lg:min-h-[550px]";
-  return cn(baseClasses, minHeightClasses);
+  return cn(baseClasses, chat ? 'min-h-0 flex-1' : minHeightClasses);
 }
 
-function renderChatContent({
+interface ChatContentProps {
+  onSummarize: ConversationState['onSummarize'];
+  isGeneratingSummary: boolean;
+  dateKey: string;
+  onDraftSaveWrapper: (messages: ChatMessage[], draftId: string | null) => Promise<string | null>;
+  handleDeleteDraft: ConversationState['handleDeleteDraft'];
+  initialConversation: InitialConversation | null;
+  setViewMode: (mode: 'chat' | 'summary') => void;
+  selectedEntry: (JournalEntryData & { id: string }) | undefined;
+  recentEntries: EntryState['recentEntries'];
+}
+
+function ChatContent({
   onSummarize,
   isGeneratingSummary,
   dateKey,
@@ -122,16 +158,8 @@ function renderChatContent({
   initialConversation,
   setViewMode,
   selectedEntry,
-}: {
-  onSummarize: JournalMainContentProps['onSummarize'];
-  isGeneratingSummary: boolean;
-  dateKey: string;
-  onDraftSaveWrapper: (messages: ChatMessage[], draftId: string | null) => Promise<string | null>;
-  handleDeleteDraft: JournalMainContentProps['handleDeleteDraft'];
-  initialConversation: InitialConversation | null;
-  setViewMode: (mode: 'chat' | 'summary') => void;
-  selectedEntry: (JournalEntryData & { id: string }) | undefined;
-}): React.JSX.Element {
+  recentEntries,
+}: ChatContentProps): React.JSX.Element {
   return (
     <JournalChat
       onSummarize={onSummarize}
@@ -142,11 +170,12 @@ function renderChatContent({
       initialDraft={initialConversation}
       onViewModeChange={setViewMode}
       draftData={selectedEntry?.isDraft ? selectedEntry : null}
+      recentEntries={recentEntries}
     />
   );
 }
 
-interface RenderEntryContentParams {
+interface EntryContentProps {
   selectedDate: Date;
   content: string;
   title: string;
@@ -159,10 +188,13 @@ interface RenderEntryContentParams {
   saveError: string | null;
   selectedEntryId: string | null;
   selectedEntry: (JournalEntryData & { id: string }) | undefined;
-  recentEntries: Array<{ content: string; title?: string; date: string }>;
+  selectedEntryData: JournalEntryData | null;
+  recentEntries: RecentJournalEntry[];
+  onNavigateToEntry?: (entry: JournalEntryData & { id: string }) => void;
+  onLinksUpdated?: () => void;
 }
 
-function renderEntryContent({
+function EntryContent({
   selectedDate,
   content,
   title,
@@ -179,11 +211,7 @@ function renderEntryContent({
   recentEntries,
   onNavigateToEntry,
   onLinksUpdated,
-}: RenderEntryContentParams & {
-  selectedEntryData: JournalEntryData | null;
-  onNavigateToEntry?: (entry: JournalEntryData & { id: string }) => void;
-  onLinksUpdated?: () => void;
-}): React.JSX.Element {
+}: EntryContentProps): React.JSX.Element {
   return (
     <JournalEntry
       date={selectedDate}
@@ -213,121 +241,43 @@ function renderEntryContent({
   );
 }
 
-interface RenderContentParams {
-  shouldShowChat: boolean;
-  onSummarize: JournalMainContentProps['onSummarize'];
-  isGeneratingSummary: boolean;
-  dateKey: string;
-  onDraftSaveWrapper: (messages: ChatMessage[], draftId: string | null) => Promise<string | null>;
-  handleDeleteDraft: JournalMainContentProps['handleDeleteDraft'];
-  initialConversation: InitialConversation | null;
-  selectedDate: Date;
-  content: string;
-  title: string;
-  onContentChange: (content: string) => void;
-  onSave: () => void;
-  onDelete: () => Promise<void>;
-  onChangeDate?: (date: Date) => Promise<void>;
-  isSaving: boolean;
-  lastSavedAt: Date | null;
-  saveError: string | null;
-  selectedEntryId: string | null;
-  selectedEntry: (JournalEntryData & { id: string }) | undefined;
-  recentEntries: Array<{ content: string; title?: string; date: string }>;
-  setViewMode: (mode: 'chat' | 'summary') => void;
-}
-
-function renderContent({
-  shouldShowChat,
-  onSummarize,
-  isGeneratingSummary,
+export function JournalMainContent({
+  entry,
+  actions,
+  save,
+  conversation,
   dateKey,
-  onDraftSaveWrapper,
-  handleDeleteDraft,
-  initialConversation,
-  selectedDate,
-  content,
-  title,
-  onContentChange,
-  onSave,
-  onDelete,
-  onChangeDate,
-  isSaving,
-  lastSavedAt,
-  saveError,
-  selectedEntryId,
-  selectedEntry,
-  selectedEntryData,
-  recentEntries,
-  setViewMode,
-  onNavigateToEntry,
-  onLinksUpdated,
-}: RenderContentParams & {
-  selectedEntryData: JournalEntryData | null;
-  onNavigateToEntry?: (entry: JournalEntryData & { id: string }) => void;
-  onLinksUpdated?: () => void;
-}): React.JSX.Element {
-  if (shouldShowChat) {
-    return renderChatContent({
-      onSummarize,
-      isGeneratingSummary,
-      dateKey,
-      onDraftSaveWrapper,
-      handleDeleteDraft,
-      initialConversation,
-      setViewMode,
-      selectedEntry,
-    });
-  }
-
-  return renderEntryContent({
+  onNew, onTemplate, onOpenThread,
+  threadRequest,
+}: JournalMainContentProps): React.JSX.Element {
+  const {
     selectedDate,
+    selectedEntryId,
+    selectedEntry,
+    selectedEntryData,
     content,
     title,
+    recentEntries,
+  } = entry;
+
+  const {
     onContentChange,
     onSave,
     onDelete,
     onChangeDate,
-    isSaving,
-    lastSavedAt,
-    saveError,
-    selectedEntryId,
-    selectedEntry,
-    selectedEntryData,
-    recentEntries,
     onNavigateToEntry,
     onLinksUpdated,
-  });
-}
+  } = actions;
 
-export function JournalMainContent({
-  selectedDate,
-  selectedEntryId,
-  content,
-  title,
-  isSaving,
-  lastSavedAt,
-  saveError,
-  isGeneratingSummary,
-  recentEntries,
-  onContentChange,
-  onSave,
-  onDelete,
-  onSummarize,
-  selectedEntry,
-  selectedEntryData,
-  entries,
-  getEntryTitle,
-  onSidebarToggle,
-  isSidebarOpen,
-  dateKey,
-  handleSaveDraft,
-  handleDeleteDraft,
-  onChangeDate,
-  onNavigateToEntry,
-  setSelectedEntryId: _setSelectedEntryId,
-  onLinksUpdated,
-}: JournalMainContentProps): React.JSX.Element {
+  const { isSaving, lastSavedAt, saveError } = save;
+
+  const {
+    isGeneratingSummary,
+    onSummarize,
+    handleSaveDraft,
+    handleDeleteDraft,
+  } = conversation;
+
   const {
     viewMode,
     setViewMode,
@@ -336,73 +286,129 @@ export function JournalMainContent({
     shouldShowTabs,
     shouldShowChat,
   } = useViewMode({
+    threadRequest,
     selectedEntryId,
     selectedEntry,
   });
 
-  const initialConversation = getInitialConversation(isDraftSelected, isConversationEntrySelected, selectedEntry);
-  const onDraftSaveWrapper = createDraftSaveWrapper(handleSaveDraft, initialConversation);
+  const [entriesOpen, setEntriesOpen] = useState(false);
+  function canLeave() {
+    return content === (selectedEntryData?.content ?? '') || window.confirm(document.documentElement.lang === 'fr'
+      ? 'Continuer et perdre les modifications non enregistrées ?'
+      : 'Continue and discard unsaved changes?');
+  }
+  function openNote(note: Parameters<EntriesPageProps['onOpen']>[0], thread = false) {
+    if (note.id !== selectedEntryId) {
+      if (!canLeave()) return;
+      onNavigateToEntry?.(note);
+    }
+    if (thread) onOpenThread(note.id);
+    show(thread || note.isDraft ? 'chat' : 'summary');
+  }
+  const [growth, setGrowth] = useState<GrowthView | null>(null);
+  const [question, setQuestion] = useState('');
+  const local = process.env.NEXT_PUBLIC_STORAGE_BACKEND === 'local';
+  function show(mode: 'chat' | 'summary') {
+    setEntriesOpen(false);
+    setGrowth(null);
+    setViewMode(mode);
+  }
+  const entryKind = selectedEntry ? getEntryKind(selectedEntry) : undefined;
+  const initialConversation = useMemo(
+    () => getInitialConversation(isDraftSelected, isConversationEntrySelected, selectedEntry),
+    [isDraftSelected, isConversationEntrySelected, selectedEntry]
+  );
+  const onDraftSaveWrapper = useMemo(
+    () => createDraftSaveWrapper(handleSaveDraft, initialConversation),
+    [handleSaveDraft, initialConversation]
+  );
 
   return (
-    <div className="flex-1 flex flex-col bg-background">
-      <JournalMobileHeader 
-        title={getEntryTitle(selectedEntry, entries)}
-        onSidebarToggle={onSidebarToggle}
-        isSidebarOpen={isSidebarOpen}
-      />
-      <div className="flex-1 overflow-y-auto">
-        <div className="max-w-5xl mx-auto p-4 sm:p-5 lg:p-8 w-full">
+    <div className="min-w-0 min-h-0 flex-1 flex flex-col bg-background">
+      <JournalHeader />
+      {entriesOpen && <div className="min-h-0 flex-1 overflow-y-auto">
+        <EntriesPage selectedDate={selectedDate} selectedEntryId={selectedEntryId}
+          isSaving={isSaving} handleDeleteDraft={handleDeleteDraft} onOpen={openNote}
+          onNew={date => { if (canLeave()) { onNew(date); show('summary'); } }}
+          onTemplate={(template, date) => { if (canLeave()) { onTemplate(template, date); show('chat'); } }} />
+      </div>}
+      {growth && <div key={growth} className="min-h-0 flex-1 overflow-y-auto">
+        <JournalGrowth view={growth} selectedId={selectedEntryId}
+          open={note => openNote(note)}
+          ask={text => { setQuestion(text); show('chat'); }} />
+      </div>}
+      <QuestionContext.Provider value={{ question, setQuestion }}>
+      <div className="flex-1 min-h-0 overflow-y-auto" hidden={!!growth || entriesOpen}>
+        <div className={cn("max-w-5xl mx-auto p-2 sm:p-5 lg:p-8 w-full",
+          shouldShowChat && "flex h-full min-h-0 flex-col")}>
           {shouldShowTabs && (
             <div className="mb-4 sm:mb-5 lg:mb-6 flex items-center justify-center">
               <JournalViewTabs
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
                 className="w-full sm:w-auto"
+                entryKind={entryKind}
               />
             </div>
           )}
-          <div className={getCardClassName(shouldShowTabs)}>
-            <div 
+          <div className={getCardClassName(shouldShowTabs, shouldShowChat)}>
+            <div
               key={viewMode}
               className={cn(
                 "flex-1 flex flex-col overflow-hidden",
                 "transition-opacity duration-200 ease-in-out"
               )}
-              role="tabpanel"
-              id={shouldShowChat ? "chat-panel" : "summary-panel"}
-              aria-labelledby={shouldShowChat ? "chat-tab" : "summary-tab"}
-            >
-              {renderContent({
-                shouldShowChat,
-                onSummarize,
-                isGeneratingSummary,
-                dateKey,
-                onDraftSaveWrapper,
-                handleDeleteDraft,
-                initialConversation,
-                selectedDate,
-                content,
-                title,
-                onContentChange,
-                onSave,
-                onDelete,
-                onChangeDate,
-                isSaving,
-                lastSavedAt,
-                saveError,
-                selectedEntryId,
-                selectedEntry,
-                selectedEntryData,
-                recentEntries,
-                setViewMode,
-                onNavigateToEntry,
-                onLinksUpdated,
+              {...(shouldShowTabs && {
+                role: "tabpanel",
+                id: shouldShowChat ? "chat-panel" : "summary-panel",
+                'aria-labelledby': shouldShowChat ? "chat-tab" : "summary-tab",
               })}
+            >
+              {shouldShowChat ? (
+                <ChatContent
+                  onSummarize={onSummarize}
+                  isGeneratingSummary={isGeneratingSummary}
+                  dateKey={dateKey}
+                  onDraftSaveWrapper={onDraftSaveWrapper}
+                  handleDeleteDraft={handleDeleteDraft}
+                  initialConversation={initialConversation}
+                  setViewMode={setViewMode}
+                  selectedEntry={selectedEntry}
+                  recentEntries={recentEntries}
+                />
+              ) : (
+                <EntryContent
+                  selectedDate={selectedDate}
+                  content={content}
+                  title={title}
+                  onContentChange={onContentChange}
+                  onSave={onSave}
+                  onDelete={onDelete}
+                  onChangeDate={onChangeDate}
+                  isSaving={isSaving}
+                  lastSavedAt={lastSavedAt}
+                  saveError={saveError}
+                  selectedEntryId={selectedEntryId}
+                  selectedEntry={selectedEntry}
+                  selectedEntryData={selectedEntryData}
+                  recentEntries={recentEntries}
+                  onNavigateToEntry={onNavigateToEntry}
+                  onLinksUpdated={onLinksUpdated}
+                />
+              )}
             </div>
           </div>
         </div>
       </div>
+      </QuestionContext.Provider>
+      <JournalBottomBar
+        growth={growth}
+        onGrowth={local ? view => { setEntriesOpen(false); setGrowth(view); } : undefined}
+        onViewModeChange={show}
+        entriesOpen={entriesOpen}
+        onEntries={() => { setGrowth(null); setEntriesOpen(true); }}
+        shouldShowChat={shouldShowChat}
+      />
     </div>
   );
 }
-

@@ -12,7 +12,7 @@ export function SettingsThemeSection(): React.JSX.Element {
 
   return (
     <div className="space-y-1 p-1">
-      <label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70 px-2">
+      <label className="text-[10px] font-bold uppercase tracking-widest text-foreground px-2">
         {t('theme')}
       </label>
       <DropdownMenuItem

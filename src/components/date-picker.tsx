@@ -79,7 +79,7 @@ export function DatePicker({
           <span className="break-words leading-tight">{formattedDate}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent className="w-auto max-w-[96vw] max-h-[80dvh] overflow-auto p-0" align="start">
         <div className="p-3 space-y-3">
           {enableDatesList && renderDateListToggle(showDatesList, setShowDatesList, t)}
           {enableDatesList && showDatesList

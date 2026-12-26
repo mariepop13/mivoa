@@ -36,7 +36,7 @@ function formatConversationText(conversationHistory: ChatMessage[]): string {
 function buildSystemPrompt(language: 'en' | 'fr'): string {
   const systemPromptFr = `Tu es un assistant qui génère des résumés de conversations de journal 
     intime. Crée un résumé cohérent et réfléchi de la conversation sous forme d'entrée de journal. 
-    Réponds UNIQUEMENT avec un objet JSON valide, sans texte supplémentaire.`;
+    Rédige le titre, le contenu et les réflexions en français. Réponds UNIQUEMENT avec un objet JSON valide, sans texte supplémentaire.`;
   const systemPromptEn = `You are an assistant that generates journal entry summaries from 
     conversations. Create a coherent and thoughtful summary of the conversation as a journal entry. 
     Respond ONLY with a valid JSON object, no additional text.`;

@@ -44,7 +44,7 @@ function ErrorState({ errorMessage }: { errorMessage: string | null }) {
   return (
     <div className="flex flex-col items-center gap-4">
       <XCircle className="h-8 w-8 text-destructive" />
-      <p className="text-sm font-medium text-destructive">
+      <p className="text-sm font-medium text-foreground">
         {t('openRouterConnectionFailed')}
       </p>
       {errorMessage && (
@@ -54,8 +54,8 @@ function ErrorState({ errorMessage }: { errorMessage: string | null }) {
       )}
       <button
         type="button"
-        onClick={() => router.push('/')}
-        className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        onClick={() => router.replace('/')}
+        className="mt-4 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         {t('goBack')}
       </button>

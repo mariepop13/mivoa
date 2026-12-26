@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useJournalPrompts } from '@/hooks/use-journal-prompts';
 import { useTranslation } from '@/hooks/use-translation';
 import { Sparkles, RefreshCw } from 'lucide-react';
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import type { RecentEntry } from '@/ai/types/journal';
 
 interface AiPromptSuggestionProps {
+  localOnly?: boolean;
   recentEntries?: RecentEntry[];
   onPromptSelected?: (prompt: string) => void;
 }
@@ -36,7 +38,20 @@ function renderHeaderSection(
   );
 }
 
-export function AiPromptSuggestion({
+export function AiPromptSuggestion(props: AiPromptSuggestionProps): React.JSX.Element | null {
+  const { language } = useTranslation();
+  const [requested, setRequested] = useState(false);
+  if (!props.localOnly || requested) return <GeneratedPrompt {...props} />;
+  const fr = language === 'fr';
+  return <div className="space-y-2 rounded-2xl border bg-muted/40 p-4">
+    <p className="font-serif text-lg">{fr ? 'Quel moment veux-tu garder de cette journée ?' : 'What moment would you like to keep from today?'}</p>
+    <button type="button" className="min-h-10 text-left text-sm underline" onClick={() => setRequested(true)}>
+      {fr ? 'Demander une idée à OpenRouter (appel potentiellement payant)' : 'Ask OpenRouter for a prompt (charges may apply)'}
+    </button>
+  </div>;
+}
+
+function GeneratedPrompt({
   recentEntries = [],
   onPromptSelected,
 }: AiPromptSuggestionProps): React.JSX.Element | null {

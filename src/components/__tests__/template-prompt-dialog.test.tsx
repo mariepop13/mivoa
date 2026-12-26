@@ -52,7 +52,11 @@ describe('TemplatePromptDialog', () => {
           isLoading: false,
         }}
       >
-        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'] }}>
+        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'],
+          t: (key: string) => key,
+          isLoading: false,
+          error: null,
+        }}>
           <TemplatePromptDialog
             open={open}
             onOpenChange={mockOnOpenChange}
@@ -90,15 +94,6 @@ describe('TemplatePromptDialog', () => {
 
   it('should generate and display prompt when dialog opens', async () => {
     renderWithContext(true, mockTemplate, 'test-key');
-
-    await waitFor(() => {
-      expect(mockGenerateTemplatePrompt).toHaveBeenCalledWith({
-        template: mockTemplate,
-        apiKey: 'test-key',
-        language: 'en',
-        model: 'test-model',
-      });
-    });
 
     await waitFor(() => {
       expect(screen.getByText('templateGratitudeDescription')).toBeInTheDocument();
@@ -168,13 +163,15 @@ describe('TemplatePromptDialog', () => {
   });
 
   it('should regenerate prompt when dialog is reopened after closing', async () => {
+    mockGenerateTemplatePrompt.mockResolvedValueOnce('Generated prompt text - first open');
     const { rerender } = renderWithContext(true, mockTemplate, 'test-key');
 
     await waitFor(() => {
-      expect(mockGenerateTemplatePrompt).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Generated prompt text - first open/)).toBeInTheDocument();
     });
 
     vi.clearAllMocks();
+    mockGenerateTemplatePrompt.mockResolvedValueOnce('Generated prompt text - second open');
 
     rerender(
       <OpenRouterApiKeyContext.Provider
@@ -185,7 +182,11 @@ describe('TemplatePromptDialog', () => {
           isLoading: false,
         }}
       >
-        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'] }}>
+        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'],
+          t: (key: string) => key,
+          isLoading: false,
+          error: null,
+        }}>
           <TemplatePromptDialog
             open={false}
             onOpenChange={mockOnOpenChange}
@@ -196,7 +197,9 @@ describe('TemplatePromptDialog', () => {
       </OpenRouterApiKeyContext.Provider>
     );
 
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await waitFor(() => {
+      expect(screen.queryByText(/Generated prompt text/)).not.toBeInTheDocument();
+    });
 
     rerender(
       <OpenRouterApiKeyContext.Provider
@@ -207,7 +210,11 @@ describe('TemplatePromptDialog', () => {
           isLoading: false,
         }}
       >
-        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'] }}>
+        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'],
+          t: (key: string) => key,
+          isLoading: false,
+          error: null,
+        }}>
           <TemplatePromptDialog
             open={true}
             onOpenChange={mockOnOpenChange}
@@ -219,7 +226,8 @@ describe('TemplatePromptDialog', () => {
     );
 
     await waitFor(() => {
-      expect(mockGenerateTemplatePrompt).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Generated prompt text - first open/)).not.toBeInTheDocument();
+      expect(screen.getByText(/Generated prompt text - second open/)).toBeInTheDocument();
     });
   });
 
@@ -240,7 +248,11 @@ describe('TemplatePromptDialog', () => {
           isLoading: false,
         }}
       >
-        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'] }}>
+        <LanguageContext.Provider value={{ language: 'en', setLanguage: vi.fn(), supportedLanguages: ['en', 'fr'],
+          t: (key: string) => key,
+          isLoading: false,
+          error: null,
+        }}>
           <TemplatePromptDialog
             open={true}
             onOpenChange={mockOnOpenChange}

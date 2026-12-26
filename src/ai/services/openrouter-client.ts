@@ -8,6 +8,7 @@ interface OpenRouterCompletionOptions {
   temperature?: number;
   max_tokens?: number;
   top_p?: number;
+  singleAttempt?: boolean;
 }
 
 interface OpenRouterResponse {
@@ -26,6 +27,9 @@ interface OpenRouterResponse {
   };
 }
 
+export const OPENROUTER_UNAUTHORIZED = 'OpenRouter HTTP 401';
+class UnauthorizedError extends Error {}
+
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 1000;
 const DEFAULT_MODEL = 'google/gemini-3-flash-preview';
@@ -36,7 +40,7 @@ async function delay(ms: number): Promise<void> {
 
 function buildRequestHeaders(apiKey: string): Record<string, string> {
   return {
-    'Authorization': `Bearer ${apiKey}`,
+    'Authorization': `Bearer ${apiKey.trim()}`,
     'Content-Type': 'application/json',
     'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : '',
     'X-Title': 'mivoa',
@@ -81,6 +85,7 @@ async function makeApiRequest(
     body: JSON.stringify(body),
   });
 
+  if (response.status === 401) throw new UnauthorizedError(OPENROUTER_UNAUTHORIZED);
   if (!response.ok) {
     const errorText = await response.text();
     throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
@@ -98,16 +103,18 @@ async function callOpenRouterAPI(
   const headers = buildRequestHeaders(apiKey);
   const requestBody = buildRequestBody(messages, options);
 
+  const attempts = options.singleAttempt ? 1 : DEFAULT_MAX_RETRIES;
   let lastError: Error | null = null;
   
-  for (let attempt = 0; attempt < DEFAULT_MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const data = await makeApiRequest(url, headers, requestBody);
       return parseApiResponse(data);
     } catch (error) {
+      if (error instanceof UnauthorizedError) throw error;
       lastError = error instanceof Error ? error : new Error(String(error));
       
-      if (attempt < DEFAULT_MAX_RETRIES - 1) {
+      if (attempt < attempts - 1) {
         const delayMs = DEFAULT_RETRY_DELAY_MS * (2 ** attempt);
         await delay(delayMs);
       }
