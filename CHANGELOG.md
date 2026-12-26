@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0]
+
+### Added
+
+- Guided journal writing, related entries, intentions, and weekly reflections.
+- Local memory with source excerpts, exclusions, and configurable daily analysis limits.
+- JSON and Markdown journal exports, plus restore tools for existing backups.
+
+### Changed
+
+- Give Entries a dedicated page and keep Settings accessible across the journal.
+- Offer browser storage with an optional Firebase backend.
+- Require Node.js 24.12 or later within the 24.x line for the application and CI.
+
+### Fixed
+
+- Improve memory recall for broad questions and distinguish unrelated entries that share a word.
+- Prevent duplicate OpenRouter authorization exchanges and clear pending local sessions on sign-out.
+- Preserve legacy backup compatibility with Zod 4 and improve journal layouts on foldable screens.
+
+### Security
+
+- Update Next.js dependencies, Sharp, Firebase, Firestore, and gRPC.
+- Use PostCSS 8.5.24 in the Next.js CSS pipeline.
+
 ## [0.3.0] - 2026-01-02
 
 ### Added
