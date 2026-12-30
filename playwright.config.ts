@@ -41,7 +41,7 @@ export default defineConfig({
     command: `npm run dev -- -p ${new URL(baseURL).port || '3100'}`,
     url: baseURL,
     reuseExistingServer: true,
-    env: loadTestEnv(),
+    env: { ...loadTestEnv(), MIVOA_E2E: '1' },
     timeout: 120_000,
   },
   projects: [

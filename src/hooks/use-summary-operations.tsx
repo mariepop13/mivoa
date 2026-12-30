@@ -59,7 +59,7 @@ async function performSummarization({
 }): Promise<void> {
   const lang = (language || 'en') as 'en' | 'fr';
   const chatMessages = convertToChatMessages(conversationHistory);
-  await validateThreadSources(chatMessages, (ids) => backend.getEntries(ids, { requireFresh: true }));
+  await validateThreadSources(chatMessages, lang, (ids) => backend.getEntries(ids, { requireFresh: true }));
   const summary = await generateConversationSummary(chatMessages, apiKey, lang, selectedModel);
   const entryId = draftId || generateEntryId(dateKey);
   await saveSummaryAsEntry({

@@ -52,4 +52,27 @@ test('continues a French draft with excerpts without creating another conversati
   await draft.click();
   await expect(page.getByText('Suite du phare', { exact: true }).last()).toBeVisible();
   await expect(page.getByText('Mon premier message', { exact: true }).last()).toBeVisible();
+
+  await page.getByRole('textbox').fill('Comment poursuivre mon aquarelle?');
+  await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+  await expect.poll(() => prompts.length).toBe(2);
+  expect(prompts[1][0].content).toContain('Réponds en français');
+  expect(prompts[1].slice(1).map(m => m.content)).toEqual([
+    'Mon premier message', 'Previous reply', expect.stringContaining('Un phare bleu'),
+    'Suite du phare', 'Comment poursuivre mon aquarelle?',
+  ]);
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('mivoa:local:entries:v1')!).base.conversationHistory.length
+  )).toBe(6);
+
+  await page.evaluate(() => {
+    const key = 'mivoa:local:entries:v1';
+    const journal = JSON.parse(localStorage.getItem(key)!);
+    journal.source.content = 'Un phare vert';
+    localStorage.setItem(key, JSON.stringify(journal));
+  });
+  await page.getByRole('textbox').fill('Et pour la couleur?');
+  await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+  await expect(page.getByText(/Une source a changé ou est indisponible/)).toBeVisible();
+  expect(prompts).toHaveLength(2);
 });

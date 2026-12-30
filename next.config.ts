@@ -1,6 +1,7 @@
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
+  ...(process.env.MIVOA_E2E === '1' ? { devIndicators: false as const } : {}),
   typescript: {
     ignoreBuildErrors: false,
   },
