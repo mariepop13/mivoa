@@ -53,7 +53,7 @@ interface SendChatMessageOptions {
 export async function sendChatMessage(options: SendChatMessageOptions): Promise<string> {
   const { conversationHistory, userMessage, apiKey, language, model, recentEntries } = options;
   const sourceMessage: ChatMessage = { role: 'user', content: userMessage, timestamp: new Date(), ...(options.threadSources ? { threadSources: options.threadSources } : {}) };
-  await validateThreadSources([...conversationHistory, sourceMessage], options.readSources);
+  await validateThreadSources([...conversationHistory, sourceMessage], language, options.readSources);
   const hasSources = [...conversationHistory, sourceMessage].some((message) => message.threadSources?.length);
   const messages = buildConversationMessages(conversationHistory, language, hasSources || options.memoryContext ? undefined : recentEntries);
   const content = !hasSources && options.memoryContext ? `${options.memoryContext}\n\n${userMessage}` : userMessage;
@@ -103,7 +103,7 @@ export async function regenerateFromMessage(
     throw new Error('Cannot regenerate from non-user message');
   }
 
-  await validateThreadSources(truncatedHistory, options.readSources);
+  await validateThreadSources(truncatedHistory, language, options.readSources);
   const hasSources = truncatedHistory.some((message) => message.threadSources?.length);
   const messages = buildConversationMessages(truncatedHistory.slice(0, -1), language, hasSources || options.memoryContext ? undefined : recentEntries);
   const content = !hasSources && options.memoryContext

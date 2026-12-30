@@ -34,11 +34,16 @@ export function formatThreadMessage(sources: ThreadSource[], language: 'en' | 'f
 
 export async function validateThreadSources(
   messages: ChatMessage[],
+  language: 'en' | 'fr',
   readSources?: (ids: string[]) => Promise<Entry[]>
 ): Promise<void> {
   const sources = messages.flatMap((message) => message.threadSources || []);
   if (!sources.length) return;
-  if (!readSources) throw new Error('Sources cannot be verified. Select sources again.');
+  if (!readSources) {
+    throw new Error(language === 'fr'
+      ? 'Impossible de vérifier les sources. Sélectionne-les à nouveau.'
+      : 'Sources cannot be verified. Select sources again.');
+  }
   try {
     const entries = await readSources([...new Set(sources.map((source) => source.id))]);
     for (const message of messages.filter((candidate) => candidate.threadSources)) {
@@ -48,6 +53,8 @@ export async function validateThreadSources(
       }
     }
   } catch {
-    throw new Error('A source changed or is unavailable. Remove the source message and select sources again.');
+    throw new Error(language === 'fr'
+      ? 'Une source a changé ou est indisponible. Supprime le message contenant les extraits et sélectionne à nouveau les sources.'
+      : 'A source changed or is unavailable. Remove the source message and select sources again.');
   }
 }
