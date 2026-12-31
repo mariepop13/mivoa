@@ -8,7 +8,7 @@ const today = new Date().toLocaleDateString('sv-SE');
 const note = (id: string, content: string, date = today) => ({
   id, title: id, content, date, createdAt: date, updatedAt: date,
 });
-const sources = [
+const frenchSources = [
   note('oven', 'Le four à convection a déclenché le disjoncteur.'),
   note('fridge', 'Le frigo de la remise a congelé le jus de pomme.'),
   note('pencil', 'Je veux reprendre le dessin de la gare.', '2024-06-10'),
@@ -19,9 +19,15 @@ const sources = [
   note('car-wrong', 'Ma voiture roule très bien dans le quartier.', '2025-05-17'),
   note('train', 'Le train de la gare a quinze minutes de retard.', '2024-06-13'),
 ];
+const englishSources = [
+  note('radiator-mix', 'The radiator rattled in the hall and the air conditioner flooded the porch.'),
+  note('radiator-negative', 'The radiator did not rattle in the hall on Monday.'),
+  note('car-right', 'My car stalled on the hill.', '2025-05-16'),
+  note('car-wrong', 'My car idled in the parking lot.', '2025-05-17'),
+];
 type Message = { role: string; content: string };
 
-async function setup(page: Page, origin: string, options: { trial?: boolean; enabled?: boolean; lang?: 'fr' | 'en'; excluded?: string[]; scale?: boolean; mixed?: boolean } = {}) {
+async function setup(page: Page, origin: string, options: { trial?: boolean; enabled?: boolean; lang?: 'fr' | 'en'; storedLanguage?: string; excluded?: string[]; scale?: boolean; mixed?: boolean } = {}) {
   const requests: Message[][] = [];
   const unexpected: string[] = [];
   await page.route('**/*', route => {
@@ -36,18 +42,18 @@ async function setup(page: Page, origin: string, options: { trial?: boolean; ena
   });
   await page.goto('/onboarding');
   const extras = options.scale ? Array.from({length:200}, (_, i) =>
-    note(`filler-${i}`, 'Inventaire fictif. Une lanterne verte attend au kiosque municipal.', '2024-07-01')) : [];
+    note(`filler-${i}`, 'Fictional inventory. A green lantern sits at the municipal booth.', '2024-07-01')) : [];
   const mixed = options.mixed ?
     [note('radiator-mixed', 'Le radiateur a vibré dans le salon et le climatiseur a inondé la véranda.')] : [];
   await page.evaluate(({entries, options}) => {
-    localStorage.setItem('mivoa-language', options.lang ?? 'fr');
+    localStorage.setItem('mivoa-language', options.storedLanguage ?? options.lang ?? 'fr');
     localStorage.setItem('mivoa:local:settings:v1', JSON.stringify({ openRouterApiKey: 'synthetic-only' }));
     localStorage.setItem('mivoa:local:entries:v1', JSON.stringify(Object.fromEntries(entries.map(e => [e.id,e]))));
     localStorage.setItem('mivoa:local:memory:v1', JSON.stringify({
       enabled: options.enabled ?? true, excluded: options.excluded ?? [],
     }));
     if (options.trial) localStorage.setItem('mivoa:prototype:journal-recall', '1');
-  }, {entries:[...sources, ...extras, ...mixed], options});
+  }, {entries:[...(options.lang === 'en' ? englishSources : frenchSources), ...extras, ...mixed], options});
   await page.goto('/');
   return { requests, unexpected };
 }
@@ -108,9 +114,22 @@ test('retains the date when submitting a vehicle alias', async ({page, baseURL})
   expect(current).not.toContain('roule très bien');
 });
 
-test('English stays on the existing recall path with the trial flag present', async ({page, baseURL}) => {
-  const { current } = await send(page, baseURL!, 'What happened at the disjoncteur?', {trial:true, lang:'en'});
-  expect(current).toContain('four à convection');
+test('English keeps the full mixed passage on the existing recall path', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'Which radiator rattled in the hall, but not the air conditioner?',
+    {trial:true, lang:'en'});
+  expect(current).toContain('The radiator rattled in the hall and the air conditioner flooded the porch.');
+});
+
+test('English preserves the negative fact in the source excerpt', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'Which radiator did not rattle in the hall on Monday?',
+    {trial:true, lang:'en'});
+  expect(current).toContain('The radiator did not rattle in the hall on Monday.');
+});
+
+test('English keeps the requested date without using the trial selector', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'What happened to my car on 2025-05-16?', {trial:true, lang:'en'});
+  expect(current).toContain('My car stalled on the hill.');
+  expect(current).not.toContain('My car idled in the parking lot.');
 });
 
 for (const abstain of [false, true]) {
@@ -176,6 +195,12 @@ test('French Memory settings opt in and restore the same baseline when turned of
 
 test('English keeps the opt-in control disabled', async ({page, baseURL}) => {
   await setup(page, baseURL!, {lang:'en'});
+  await page.getByRole('button', {name:'Memory on', exact:true}).click();
+  await expect(page.getByRole('checkbox', {name:'Improved recall (experimental)', exact:true})).toBeDisabled();
+});
+
+test('a stored unsupported language falls back to the English settings', async ({page, baseURL}) => {
+  await setup(page, baseURL!, {lang:'en', storedLanguage:'es'});
   await page.getByRole('button', {name:'Memory on', exact:true}).click();
   await expect(page.getByRole('checkbox', {name:'Improved recall (experimental)', exact:true})).toBeDisabled();
 });

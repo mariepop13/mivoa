@@ -9,26 +9,26 @@ function note(id: string, content: string, date = '2025-05-16'): Entry {
   return {id, date, content, createdAt: date, updatedAt: date};
 }
 
-const query = 'Quel four a déclenché le disjoncteur, et surtout pas le frigo?';
-const oven = 'Le four a déclenché le disjoncteur.';
+const frenchContrast = 'Quel four a déclenché le disjoncteur, et surtout pas le frigo?';
+const frenchOven = 'Le four a déclenché le disjoncteur.';
 
 describe('local recall contrasts', () => {
   it('returns a verbatim safe sentence from a mixed entry', () => {
-    const entry = note('mixed', `Le frigo a gelé le jus de pomme. ${oven}`);
-    const result = searchPrecision([entry], query, indexPrecision([entry]));
-    expect(result.map(hit => hit.passage)).toEqual([oven]);
+    const entry = note('mixed', `Le frigo a gelé le jus de pomme. ${frenchOven}`);
+    const result = searchPrecision([entry], frenchContrast, indexPrecision([entry]));
+    expect(result.map(hit => hit.passage)).toEqual([frenchOven]);
     expect(result[0].entry).toBe(entry);
   });
 
   it('abstains when two topics have no independent clauses', () => {
     const entry = note('mixed', 'Le four a déclenché le disjoncteur à côté du frigo.');
-    expect(searchPrecision([entry], query, indexPrecision([entry]))).toEqual([]);
+    expect(searchPrecision([entry], frenchContrast, indexPrecision([entry]))).toEqual([]);
   });
 
   it.each([
-    'Le radiateur a vibré dans le salon et le climatiseur a inondé la véranda.',
-    'Le climatiseur a inondé la véranda et Le radiateur a vibré dans le salon.',
-  ])('recalls a verbatim independent clause from %s', content => {
+    { order: 'requested clause first', content: 'Le radiateur a vibré dans le salon et le climatiseur a inondé la véranda.' },
+    { order: 'excluded clause first', content: 'Le climatiseur a inondé la véranda et Le radiateur a vibré dans le salon.' },
+  ])('recalls a verbatim independent clause with the $order', ({ content }) => {
     const entry = note('mixed', content);
     const input = 'Quel radiateur a vibré dans le salon, et surtout pas le climatiseur?'.normalize('NFD');
     const [hit] = searchPrecision([entry], input, indexPrecision([entry]));
@@ -52,15 +52,7 @@ describe('local recall contrasts', () => {
       .toEqual([]);
   });
 
-  it('leaves the equivalent English mixed sentence on the existing recall path', () => {
-    const entry = note('mixed', 'The radiator rattled in the hall and the air conditioner flooded the porch.');
-    const input = 'Which radiator rattled in the hall, but not the air conditioner?';
-    const hits = chooseLocalHits({eligibleEntries:[entry], query:input, lang:'en', records:[], experiment:true});
-    expect(hits).toEqual(expandProgress(searchMemory([entry], input), [entry], input, []));
-    expect(hits[0].passage).toBe(entry.content);
-  });
-
-  it('retains an explicit date when resolving mon char', () => {
+  it('retains an explicit date when resolving a Quebec French vehicle alias', () => {
     const entries = [note('right', 'Ma voiture fait un bruit étrange.'),
       note('wrong', 'Ma voiture est stationnée au parc.', '2025-05-17')];
     expect(searchPrecision(entries, 'Que dit mon char le 2025-05-16?', indexPrecision(entries))
@@ -68,23 +60,51 @@ describe('local recall contrasts', () => {
   });
 
   it('resolves contrast scope the same way in NFC and NFD', () => {
-    expect(focus(query.normalize('NFD'))).toEqual(focus(query));
-    expect(focus(query.normalize('NFD'))).toEqual({
+    expect(focus(frenchContrast.normalize('NFD'))).toEqual(focus(frenchContrast));
+    expect(focus(frenchContrast.normalize('NFD'))).toEqual({
       positive: 'Quel four a déclenché le disjoncteur', negative: 'le frigo?',
     });
   });
 
-  it('keeps the normal path with the flag off, in English and with concept records', () => {
-    const eligibleEntries = [note('oven', oven)];
+});
+
+describe('local recall selection', () => {
+  it.each([
+    {
+      scenario: 'a mixed sentence',
+      eligibleEntries: [note('mixed', 'The radiator rattled in the hall and the air conditioner flooded the porch.')],
+      query: 'Which radiator rattled in the hall, but not the air conditioner?',
+      sourceId: 'mixed',
+    },
+    {
+      scenario: 'an explicitly negated fact',
+      eligibleEntries: [note('negative', 'The radiator did not rattle in the hall on Monday.')],
+      query: 'Which radiator did not rattle in the hall on Monday?',
+      sourceId: 'negative',
+    },
+    {
+      scenario: 'a dated vehicle request',
+      eligibleEntries: [note('right', 'My car stalled on the hill.'),
+        note('wrong', 'My car idled in the parking lot.', '2025-05-17')],
+      query: 'What happened to my car on 2025-05-16?',
+      sourceId: 'right',
+    },
+  ])('keeps the English baseline for $scenario even with opt-in set', ({eligibleEntries, query, sourceId}) => {
+    const baseline = expandProgress(searchMemory(eligibleEntries, query), eligibleEntries, query, []);
+    const hits = chooseLocalHits({eligibleEntries, query, lang:'en', records:[], experiment:true});
+    expect(hits).toEqual(baseline);
+    expect(hits.map(hit => hit.entry.id)).toEqual([sourceId]);
+    expect(hits[0].passage).toBe(eligibleEntries.find(entry => entry.id === sourceId)?.content);
+  });
+
+  it('keeps the normal path with either the flag off or existing concept records', () => {
+    const eligibleEntries = [note('oven', 'The convection oven tripped the circuit breaker.')];
+    const query = 'Which oven tripped the circuit breaker?';
     const records = [{id:'oven',version:'2025-05-16',parts:[]}];
-    for (const options of [
-      {lang:'fr' as const, records: []},
-      {lang:'en' as const, records: [], experiment:true},
-      {lang:'fr' as const, records, experiment:true},
-    ]) {
+    for (const options of [{records: []}, {records, experiment:true}]) {
       const expected = expandProgress(searchMemory(eligibleEntries, query, options.records), eligibleEntries,
         query, options.records);
-      expect(chooseLocalHits({eligibleEntries, query, ...options})).toEqual(expected);
+      expect(chooseLocalHits({eligibleEntries, query, lang:'fr', ...options})).toEqual(expected);
     }
   });
 });
