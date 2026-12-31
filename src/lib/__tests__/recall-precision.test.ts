@@ -20,9 +20,44 @@ describe('local recall contrasts', () => {
     expect(result[0].entry).toBe(entry);
   });
 
-  it('abstains if a single sentence mixes the requested and rejected topics', () => {
-    const entry = note('mixed', 'Le four a déclenché le disjoncteur et le frigo a gelé le jus.');
+  it('abstains when two topics have no independent clauses', () => {
+    const entry = note('mixed', 'Le four a déclenché le disjoncteur à côté du frigo.');
     expect(searchPrecision([entry], query, indexPrecision([entry]))).toEqual([]);
+  });
+
+  it.each([
+    'Le radiateur a vibré dans le salon et le climatiseur a inondé la véranda.',
+    'Le climatiseur a inondé la véranda et Le radiateur a vibré dans le salon.',
+  ])('recalls a verbatim independent clause from %s', content => {
+    const entry = note('mixed', content);
+    const input = 'Quel radiateur a vibré dans le salon, et surtout pas le climatiseur?'.normalize('NFD');
+    const [hit] = searchPrecision([entry], input, indexPrecision([entry]));
+    expect(hit.passage.replace(/\.$/, '')).toBe('Le radiateur a vibré dans le salon');
+    expect(content).toContain(hit.passage);
+    expect(hit.passage).not.toContain('climatiseur');
+  });
+
+  it('preserves a negated fact in the exact excerpt and obeys recall opt-out', () => {
+    const content = 'Le radiateur n’a pas vibré dans le salon et le climatiseur a inondé la véranda.';
+    const entry = note('mixed', content);
+    const records = indexPrecision([entry]);
+    const match = searchPrecision([entry], 'Le radiateur a vibré dans le salon, mais pas le climatiseur?', records);
+    expect(match[0].passage).toBe('Le radiateur n’a pas vibré dans le salon');
+    expect(searchPrecision([entry], 'Laisse faire le radiateur pour cette conversation.', records)).toEqual([]);
+  });
+
+  it('does not split a continuation with no new subject', () => {
+    const entry = note('causal', 'Le radiateur a vibré dans le salon et a fini par déranger le climatiseur.');
+    expect(searchPrecision([entry], 'Quel radiateur a vibré, mais pas le climatiseur?', indexPrecision([entry])))
+      .toEqual([]);
+  });
+
+  it('leaves the equivalent English mixed sentence on the existing recall path', () => {
+    const entry = note('mixed', 'The radiator rattled in the hall and the air conditioner flooded the porch.');
+    const input = 'Which radiator rattled in the hall, but not the air conditioner?';
+    const hits = chooseLocalHits({eligibleEntries:[entry], query:input, lang:'en', records:[], experiment:true});
+    expect(hits).toEqual(expandProgress(searchMemory([entry], input), [entry], input, []));
+    expect(hits[0].passage).toBe(entry.content);
   });
 
   it('retains an explicit date when resolving mon char', () => {

@@ -81,6 +81,19 @@ function relevant(passage: string, positive: string, negative: string): boolean 
   return aligned || shared.length >= 2 || shared.some(term => term.length >= minimumLength);
 }
 
+// Only split a single coordination between two overt subjects with a finite auxiliary.
+const subject = /(?:les?\s+|la\s+|l[’']|un(?:e)?\s+|des\s+|(?:mon|ma|mes|son|sa|ses)\s+)/.source;
+const predicate = /(?:[\p{L}\p{M}-]+\s+){1,4}(?:ne\s+|n[’'])?(?:a|ont|avait|avaient|est|sont|était|étaient)\b/u.source;
+const independent = new RegExp('^' + subject + predicate, 'iu');
+const coordination = new RegExp(/\s*,?\s+et\s+/.source + '(?=' + subject + ')', 'giu');
+
+function safePassage(sentence: string, positive: string, negative: string): string | undefined {
+  if (relevant(sentence, positive, negative)) return sentence;
+  const pieces = sentence.split(coordination);
+  if (pieces.length !== 2 || !pieces.every(piece => independent.test(piece.trim()))) return undefined;
+  return pieces.map(piece => piece.trim()).find(piece => relevant(piece, positive, negative));
+}
+
 export function searchPrecision(entries: Entry[], query: string, records: Records): ReturnType<typeof searchMemory> {
   const scope = focus(query);
   if (!scope) return [];
@@ -90,13 +103,17 @@ export function searchPrecision(entries: Entry[], query: string, records: Record
     .replace(/\b(?:(?:mon|le|un) )?char (all[ée]gorique|(?:de combat|d[' ]assaut))\b/gi,
       (_phrase, qualifier: string) => fold(qualifier) === 'allegorique' ? 'allegorique' : 'blinde')
     .replace(/\b(?:mon|le) char\b/gi, 'automobile');
-  const candidates = entries.filter(entry => (negative ? splitSource(entry.content) : [{text:entry.content}])
-    .some(({text}) => relevant(text, positive, negative)));
+  const candidates = entries.filter(entry => negative
+    ? splitSource(entry.content).some(({text}) => safePassage(text, positive, negative))
+    : relevant(entry.content, positive, negative));
   return searchMemory(candidates, [searchQuery, ...aliases(positive)].join(' '), records).flatMap(hit => {
     if (relevant(hit.passage, positive, negative)) return [hit];
     if (!negative) return [];
     // A returned excerpt must be verbatim and must not contain the rejected subject.
-    const safe = splitSource(hit.passage).find(({text}) => relevant(text, positive, negative));
-    return safe ? [{...hit, passage: safe.text}] : [];
+    for (const {text} of splitSource(hit.passage)) {
+      const passage = safePassage(text, positive, negative);
+      if (passage) return [{...hit, passage}];
+    }
+    return [];
   });
 }

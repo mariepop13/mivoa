@@ -1,6 +1,7 @@
 'use client';
 
 import { BudgetAlert } from './budget-dialog';
+import { RecallOptIn } from './recall-opt-in';
 import { HybridControls } from './hybrid-controls';
 import { useState, useSyncExternalStore } from 'react';
 import { BookOpen, CirclePause, Sparkles } from 'lucide-react';
@@ -40,6 +41,7 @@ function Records({ refs }: { refs?: MemoryRef[] }) {
         <input type="checkbox" className="size-5 shrink-0" checked={settings.enabled}
           onChange={event => update({ ...settings, enabled: event.target.checked })} />
       </label>
+      <RecallOptIn />
       <HybridControls enabled={settings.enabled} />
       <input type="search" aria-label={t('memorySearch')} placeholder={t('memorySearch')} value={query}
         onChange={event => setQuery(event.target.value)}

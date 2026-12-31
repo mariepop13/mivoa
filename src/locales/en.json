@@ -25,6 +25,8 @@
   "hybridOn": "on",
   "hybridOff": "off",
   "hybridCost": "Known lifetime cost",
+  "recallTrialTitle": "Improved recall (experimental)",
+  "recallTrialHelp": "Applies to French local recall without a hybrid index. Turn it off to restore the usual recall.",
   "memoryAuto": "Automatic memory",
   "memorySearch": "Find an entry",
   "memoryExclude": "Excluded entries",

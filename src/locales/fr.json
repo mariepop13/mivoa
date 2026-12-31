@@ -25,6 +25,8 @@
   "hybridOn": "active",
   "hybridOff": "inactive",
   "hybridCost": "Coût cumulé connu",
+  "recallTrialTitle": "Rappel amélioré (expérimental)",
+  "recallTrialHelp": "S’applique au rappel local en français, sans index hybride. Décoche cette option pour revenir au rappel habituel.",
   "memoryAuto": "Mémoire automatique",
   "memorySearch": "Chercher une entrée",
   "memoryExclude": "Entrées exclues",

@@ -1,3 +1,4 @@
+import { readRecallOptIn } from './recall-preference';
 import { chooseLocalHits } from './recall-selection';
 import { embed, vectorModel } from './memory-vectors';
 import { timeline } from './memory-timeline';
@@ -40,21 +41,13 @@ export function watchMemory(change: () => void) {
   };
 }
 
-function journalRecallTrial(backend: StorageBackend | null, lang: string): boolean {
-  try {
-    return process.env.NEXT_PUBLIC_MIVOA_JOURNAL_TRIAL === '1' &&
-      backend instanceof LocalStorageBackend && lang === 'fr' &&
-      localStorage.getItem('mivoa:prototype:journal-recall') === '1';
-  } catch { return false; }
-}
-
 export interface Recall { context: string; refs: MemoryRef[]; suppressRecentEntries?: true }
 
 export async function recall(backend: StorageBackend | null, query: string, history: ChatMessage[],
   currentId: string | null, lang: 'fr' | 'en'): Promise<Recall | undefined> {
   if (!(backend instanceof LocalStorageBackend) || history.some(m => m.threadSources?.length)) return;
   const settings = readMemorySettings();
-  const optedIn = journalRecallTrial(backend, lang);
+  const optedIn = lang === 'fr' && readRecallOptIn();
   if (!settings.enabled && !optedIn) return;
   const index = readIndex();
   const experiment = optedIn && index.records.length === 0;

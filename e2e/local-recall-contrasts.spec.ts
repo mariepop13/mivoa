@@ -21,7 +21,7 @@ const sources = [
 ];
 type Message = { role: string; content: string };
 
-async function setup(page: Page, origin: string, options: { trial?: boolean; enabled?: boolean; lang?: 'fr' | 'en'; excluded?: string[]; scale?: boolean } = {}) {
+async function setup(page: Page, origin: string, options: { trial?: boolean; enabled?: boolean; lang?: 'fr' | 'en'; excluded?: string[]; scale?: boolean; mixed?: boolean } = {}) {
   const requests: Message[][] = [];
   const unexpected: string[] = [];
   await page.route('**/*', route => {
@@ -37,6 +37,8 @@ async function setup(page: Page, origin: string, options: { trial?: boolean; ena
   await page.goto('/onboarding');
   const extras = options.scale ? Array.from({length:200}, (_, i) =>
     note(`filler-${i}`, 'Inventaire fictif. Une lanterne verte attend au kiosque municipal.', '2024-07-01')) : [];
+  const mixed = options.mixed ?
+    [note('radiator-mixed', 'Le radiateur a vibré dans le salon et le climatiseur a inondé la véranda.')] : [];
   await page.evaluate(({entries, options}) => {
     localStorage.setItem('mivoa-language', options.lang ?? 'fr');
     localStorage.setItem('mivoa:local:settings:v1', JSON.stringify({ openRouterApiKey: 'synthetic-only' }));
@@ -45,7 +47,7 @@ async function setup(page: Page, origin: string, options: { trial?: boolean; ena
       enabled: options.enabled ?? true, excluded: options.excluded ?? [],
     }));
     if (options.trial) localStorage.setItem('mivoa:prototype:journal-recall', '1');
-  }, {entries:[...sources, ...extras], options});
+  }, {entries:[...sources, ...extras, ...mixed], options});
   await page.goto('/');
   return { requests, unexpected };
 }
@@ -135,3 +137,63 @@ for (const abstain of [false, true]) {
     expect(unexpected).toEqual([]);
   });
 }
+
+test('French Memory settings opt in and restore the same baseline when turned off', async ({page, baseURL}) => {
+  const {requests, unexpected} = await setup(page, baseURL!);
+  const query = 'Quel four a déclenché le disjoncteur, et surtout pas le frigo?';
+  const openMemory = () => page.getByRole('button', {name:'Mémoire active', exact:true}).click();
+  const option = page.getByRole('checkbox', {name:'Rappel amélioré (expérimental)', exact:true});
+  const done = () => page.getByRole('button', {name:'Terminer', exact:true}).click();
+
+  async function submit(count: number) {
+    await page.getByRole('textbox').fill(query);
+    await page.getByRole('button', {name:'Envoyer', exact:true}).click();
+    await expect.poll(() => requests.length).toBe(count);
+    await expect(page.getByText('Synthetic reply.', {exact:true}).last()).toBeVisible();
+    return requests[count - 1].at(-1)?.content;
+  }
+  await openMemory();
+  await expect(option).not.toBeChecked();
+  await done();
+  const baseline = await submit(1);
+  expect(baseline).toMatch(/jus de pomme|jus de raisin/);
+  await openMemory();
+  await option.check();
+  await done();
+  await page.reload();
+  await openMemory();
+  await expect(option).toBeChecked();
+  await done();
+  const candidate = await submit(2);
+  expect(candidate).toContain('four à convection');
+  expect(candidate).not.toMatch(/jus de pomme|jus de raisin/);
+  await openMemory();
+  await option.uncheck();
+  await done();
+  expect(await submit(3)).toEqual(baseline);
+  expect(unexpected).toEqual([]);
+});
+
+test('English keeps the opt-in control disabled', async ({page, baseURL}) => {
+  await setup(page, baseURL!, {lang:'en'});
+  await page.getByRole('button', {name:'Memory on', exact:true}).click();
+  await expect(page.getByRole('checkbox', {name:'Improved recall (experimental)', exact:true})).toBeDisabled();
+});
+
+test('the same opted-in journal recalls the radiator clause and the dated vehicle', async ({page, baseURL}) => {
+  const { requests, unexpected } = await setup(page, baseURL!, { trial:true, mixed:true });
+  const send = async (query: string, count: number) => {
+    await page.getByRole('textbox').fill(query);
+    await page.getByRole('button', { name:'Envoyer', exact:true }).click();
+    await expect.poll(() => requests.length).toBe(count);
+    await expect(page.getByText('Synthetic reply.', {exact:true})).toHaveCount(count);
+    return requests[count - 1].at(-1)?.content ?? '';
+  };
+  const first = await send('Quel radiateur a vibré dans le salon, et surtout pas le climatiseur?'.normalize('NFD'), 1);
+  expect(first).toContain('"passage":"Le radiateur a vibré dans le salon"');
+  expect(first).not.toContain('inondé la véranda');
+  const second = await send('Que dit mon char le 2025-05-16?', 2);
+  expect(second).toContain('grince en montant la côte');
+  expect(second).not.toContain('roule très bien');
+  expect(unexpected).toEqual([]);
+});
