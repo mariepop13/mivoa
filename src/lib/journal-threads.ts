@@ -122,8 +122,12 @@ function milestones(matches: MemoryHit[], seed: MemoryHit): MemoryHit[] {
   return [matches[0], best, matches[matches.length - 1]];
 }
 
+export function isProgressRecall(query: string): boolean {
+  return [...terms(query)].some(word => progress.test(word)) && !timeWindow(query);
+}
+
 export function expandProgress(hits: MemoryHit[], entries: Entry[], query: string, records: Records): MemoryHit[] {
-  if (![...terms(query)].some(word => progress.test(word)) || timeWindow(query)) return hits.slice(0, 3);
+  if (!isProgressRecall(query)) return hits.slice(0, 3);
   const broadCreative = new Set(['creatif', 'creative', 'creativite', 'creativity', 'artistic', 'artistique']);
   const queryTopics = topics(query);
   const creative = queryTopics.some(topic => broadCreative.has(topic));

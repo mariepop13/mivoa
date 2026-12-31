@@ -1,0 +1,137 @@
+import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+test.skip(process.env.NEXT_PUBLIC_STORAGE_BACKEND !== 'local' ||
+  process.env.NEXT_PUBLIC_MIVOA_JOURNAL_TRIAL !== '1', 'Requires the opt-in local journal server');
+
+const today = new Date().toLocaleDateString('sv-SE');
+const note = (id: string, content: string, date = today) => ({
+  id, title: id, content, date, createdAt: date, updatedAt: date,
+});
+const sources = [
+  note('oven', 'Le four à convection a déclenché le disjoncteur.'),
+  note('fridge', 'Le frigo de la remise a congelé le jus de pomme.'),
+  note('pencil', 'Je veux reprendre le dessin de la gare.', '2024-06-10'),
+  note('sketch', 'Je commence à dessiner la gare dans mon croquis au fusain chaque samedi.', '2024-06-11'),
+  note('exhibit', 'J’ai fini mon dessin des rails pour exposer au café.', '2024-06-12'),
+  note('mixed', 'Le frigo a gelé le jus de raisin. Le four à convection a déclenché le disjoncteur.'),
+  note('car-right', 'Ma voiture grince en montant la côte.', '2025-05-16'),
+  note('car-wrong', 'Ma voiture roule très bien dans le quartier.', '2025-05-17'),
+  note('train', 'Le train de la gare a quinze minutes de retard.', '2024-06-13'),
+];
+type Message = { role: string; content: string };
+
+async function setup(page: Page, origin: string, options: { trial?: boolean; enabled?: boolean; lang?: 'fr' | 'en'; excluded?: string[]; scale?: boolean } = {}) {
+  const requests: Message[][] = [];
+  const unexpected: string[] = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    if (url.href !== 'https://openrouter.ai/api/v1/chat/completions') {
+      unexpected.push(url.origin);
+      return route.abort();
+    }
+    requests.push(route.request().postDataJSON().messages);
+    return route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'Synthetic reply.' } }] } });
+  });
+  await page.goto('/onboarding');
+  const extras = options.scale ? Array.from({length:200}, (_, i) =>
+    note(`filler-${i}`, 'Inventaire fictif. Une lanterne verte attend au kiosque municipal.', '2024-07-01')) : [];
+  await page.evaluate(({entries, options}) => {
+    localStorage.setItem('mivoa-language', options.lang ?? 'fr');
+    localStorage.setItem('mivoa:local:settings:v1', JSON.stringify({ openRouterApiKey: 'synthetic-only' }));
+    localStorage.setItem('mivoa:local:entries:v1', JSON.stringify(Object.fromEntries(entries.map(e => [e.id,e]))));
+    localStorage.setItem('mivoa:local:memory:v1', JSON.stringify({
+      enabled: options.enabled ?? true, excluded: options.excluded ?? [],
+    }));
+    if (options.trial) localStorage.setItem('mivoa:prototype:journal-recall', '1');
+  }, {entries:[...sources, ...extras], options});
+  await page.goto('/');
+  return { requests, unexpected };
+}
+
+async function send(page: Page, origin: string, query: string, options: Parameters<typeof setup>[2] = {}) {
+  const {requests, unexpected} = await setup(page, origin, options);
+  await page.getByRole('textbox').fill(query);
+  await page.getByRole('button', { name: options.lang === 'en' ? 'send' : 'Envoyer', exact: true }).click();
+  await expect(page.getByText('Synthetic reply.', {exact: true}).last()).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(unexpected).toEqual([]);
+  const current = JSON.stringify([requests[0][0], requests[0].at(-1)]);
+  return { current };
+}
+
+const progress = 'Est-ce que je progresse dans mon projet de dessin de la gare?';
+
+for (const trial of [false, true]) {
+  test(`preserves the dated progression in the journal, trial=${trial}`, async ({page, baseURL}) => {
+    const { current } = await send(page, baseURL!, progress, { trial });
+    for (const phrase of ['reprendre le dessin', 'croquis au fusain', 'dessin des rails']) {
+      expect(current).toContain(phrase);
+    }
+    expect(current).not.toContain('quinze minutes de retard');
+    await expect(page.getByRole('button', {name:'Souvenirs utilisés (3)'})).toBeVisible();
+  });
+}
+
+test('coordinated contrast recalls only the oven among 209 entries', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!,
+    'Quel four a déclenché le disjoncteur, et surtout pas le frigo?', { trial:true, scale:true });
+  expect(current).toContain('four à convection');
+  expect(current).not.toMatch(/jus de pomme|jus de raisin/);
+  await expect(page.getByRole('button', {name:/Souvenirs utilisés/})).toBeVisible();
+});
+
+test('explicit abstention does not fall through to recent entries', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'Laisse faire le frigo pour cette conversation.', { trial:true });
+  expect(current).not.toMatch(/jus de pomme|four à convection|croquis au fusain/);
+  await expect(page.getByRole('button', {name:/Souvenirs utilisés/})).toHaveCount(0);
+});
+
+test('an excluded milestone cannot reenter through progression', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, progress, { trial:true, excluded:['sketch'] });
+  expect(current).toContain('reprendre le dessin');
+  expect(current).not.toContain('croquis au fusain');
+  await expect(page.getByRole('button', {name:'Souvenirs utilisés (2)'})).toBeVisible();
+});
+
+test('turning off automatic memory keeps recent entries out of the trial prompt', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'Qu’est-ce qui est arrivé au four?', { trial:true, enabled:false });
+  expect(current).not.toMatch(/jus de pomme|four à convection|dessin des rails/);
+});
+
+test('retains the date when submitting a vehicle alias', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'Que dit mon char le 2025-05-16?', {trial:true});
+  expect(current).toContain('grince en montant la côte');
+  expect(current).not.toContain('roule très bien');
+});
+
+test('English stays on the existing recall path with the trial flag present', async ({page, baseURL}) => {
+  const { current } = await send(page, baseURL!, 'What happened at the disjoncteur?', {trial:true, lang:'en'});
+  expect(current).toContain('four à convection');
+});
+
+for (const abstain of [false, true]) {
+  test(`regeneration respects the recall decision, abstention=${abstain}`, async ({page, baseURL}) => {
+    const {requests, unexpected} = await setup(page, baseURL!, {trial:true});
+    const query = (abstain ? 'Laisse faire le frigo aujourd’hui.' :
+      'Quel four a déclenché le disjoncteur, et surtout pas le frigo?').normalize('NFD');
+    await page.getByRole('textbox').fill(query);
+    await page.getByRole('button', {name:'Envoyer', exact:true}).click();
+    await expect(page.getByText('Synthetic reply.', {exact:true})).toBeVisible();
+    const userMessage = page.locator('.group').filter({hasText:query}).filter({
+      has: page.getByRole('button', {name:'Message actions'}),
+    }).last();
+    await userMessage.getByRole('button', {name:'Message actions'}).click();
+    await page.getByRole('menuitem', {name:/Régénérer à partir/}).click();
+    await page.getByRole('alertdialog').getByRole('button', {name:'Nouvelle', exact:true}).click();
+    await expect.poll(() => requests.length).toBe(2);
+    for (const messages of requests) {
+      const prompt = JSON.stringify([messages[0], messages.at(-1)]);
+      expect(prompt).not.toMatch(/jus de pomme|jus de raisin/);
+      if (abstain) expect(prompt).not.toContain('four à convection');
+      else expect(prompt).toContain('four à convection');
+    }
+    expect(unexpected).toEqual([]);
+  });
+}

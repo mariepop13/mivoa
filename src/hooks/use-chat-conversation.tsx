@@ -178,7 +178,7 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
         apiKey,
         language: lang,
         model: selectedModel,
-        recentEntries,
+        recentEntries: memory?.suppressRecentEntries ? undefined : recentEntries,
         ...(threadSources || messages.some((message) => message.threadSources?.length) ? { readSources } : {}),
         ...(threadSources ? { threadSources } : {}),
       });
@@ -186,7 +186,7 @@ export function useChatConversation(params?: UseChatConversationParams): UseChat
       const assistantMessage: ChatMessage = {
         role: 'assistant',
         content: response,
-        ...(memory ? { memoryRefs: memory.refs } : {}),
+        ...(memory && memory.refs.length ? { memoryRefs: memory.refs } : {}),
         timestamp: new Date(),
       };
 
