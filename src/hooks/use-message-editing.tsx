@@ -75,14 +75,14 @@ export function useMessageEditing({
           apiKey,
           language: lang,
           model: selectedModel,
-          recentEntries,
+          recentEntries: memory && memory.suppressRecentEntries ? undefined : recentEntries,
           ...(updatedMessages.some((message) => message.threadSources?.length) ? { readSources } : {}),
         });
 
         const assistantMessage: ChatMessage = {
           role: 'assistant',
           content: response,
-          ...(memory ? { memoryRefs: memory.refs } : {}),
+          ...(memory && memory.refs.length ? { memoryRefs: memory.refs } : {}),
           timestamp: new Date(),
         };
 
