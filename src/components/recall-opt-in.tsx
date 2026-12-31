@@ -3,7 +3,7 @@
 import { useContext, useId, useState, useSyncExternalStore } from 'react';
 import { LanguageContext } from '@/context/LanguageContext';
 import { useTranslation } from '@/hooks/use-translation';
-import { readRecallOptIn, recallTrialAvailable, setRecallOptIn, watchRecallOptIn } from '@/lib/recall-preference';
+import { readRecallOptIn, recallOptInSupported, recallTrialAvailable, setRecallOptIn, watchRecallOptIn } from '@/lib/recall-preference';
 
 const serverOff = () => false;
 
@@ -17,7 +17,7 @@ export function RecallOptIn(): React.JSX.Element | null {
   return <div className="space-y-2 rounded-lg border bg-card p-3">
     <label className="flex items-center justify-between gap-3 font-medium">
       {t('recallTrialTitle')}
-      <input type="checkbox" className="size-5 shrink-0" checked={checked} disabled={language !== 'fr'}
+      <input type="checkbox" className="size-5 shrink-0" checked={checked} disabled={!recallOptInSupported(language)}
         aria-describedby={description} onChange={event => {
           try { setRecallOptIn(event.target.checked); setFailed(false); } catch { setFailed(true); }
         }} />

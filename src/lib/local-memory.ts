@@ -1,4 +1,4 @@
-import { readRecallOptIn } from './recall-preference';
+import { readRecallOptIn, recallOptInSupported } from './recall-preference';
 import { chooseLocalHits } from './recall-selection';
 import { embed, vectorModel } from './memory-vectors';
 import { timeline } from './memory-timeline';
@@ -47,7 +47,7 @@ export async function recall(backend: StorageBackend | null, query: string, hist
   currentId: string | null, lang: 'fr' | 'en'): Promise<Recall | undefined> {
   if (!(backend instanceof LocalStorageBackend) || history.some(m => m.threadSources?.length)) return;
   const settings = readMemorySettings();
-  const optedIn = lang === 'fr' && readRecallOptIn();
+  const optedIn = recallOptInSupported(lang) && readRecallOptIn();
   if (!settings.enabled && !optedIn) return;
   const index = readIndex();
   const experiment = optedIn && index.records.length === 0;
